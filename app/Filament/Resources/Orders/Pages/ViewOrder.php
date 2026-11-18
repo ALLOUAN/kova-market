@@ -38,6 +38,9 @@ class ViewOrder extends ViewRecord
 {
     protected static string $resource = OrderResource::class;
 
+    /** @var array<string, Order|null> */
+    private array $neighbours = [];
+
     public function getTitle(): string
     {
         return "Commande {$this->getRecord()->number}";
@@ -48,6 +51,8 @@ class ViewOrder extends ViewRecord
         $statuses = app(OrderStatusManager::class);
 
         return [
+            $this->neighbourAction('newer', 'Précédente', 'heroicon-o-chevron-left'),
+            $this->neighbourAction('older', 'Suivante', 'heroicon-o-chevron-right'),
             ...collect(OrderStatus::cases())
                 ->reject(fn (OrderStatus $status) => $status === OrderStatus::Received)
                 ->map(fn (OrderStatus $status) => $this->stepAction($status, $statuses))
@@ -168,18 +173,55 @@ class ViewOrder extends ViewRecord
             });
     }
 
+    /**
+     * Previous and next order, in the order of the list (newest first): "Suivante" opens the order placed just
+     * before this one, "Précédente" the one placed just after, without going back to the list.
+     */
+    private function neighbourAction(string $direction, string $label, string $icon): Action
+    {
+        return Action::make($direction.'Order')
+            ->label($label)
+            ->icon($icon)
+            ->iconPosition($direction === 'older' ? 'after' : 'before')
+            ->color('gray')
+            ->outlined()
+            ->url(fn (Order $record) => ($neighbour = $this->neighbour($record, $direction)) ? OrderResource::getUrl('view', ['record' => $neighbour]) : null)
+            ->disabled(fn (Order $record) => $this->neighbour($record, $direction) === null)
+            ->tooltip(fn (Order $record) => $this->neighbour($record, $direction)?->number ?? ($direction === 'older' ? 'C’est la plus ancienne commande' : 'C’est la commande la plus récente'));
+    }
+
+    private function neighbour(Order $order, string $direction): ?Order
+    {
+        $older = $direction === 'older';
+        $key = $order->id.$direction;
+
+        if (array_key_exists($key, $this->neighbours)) {
+            return $this->neighbours[$key];
+        }
+
+        return $this->neighbours[$key] = Order::query()
+            ->where(fn ($query) => $query
+                ->where('created_at', $older ? '<' : '>', $order->created_at)
+                ->orWhere(fn ($query) => $query->where('created_at', $order->created_at)->where('id', $older ? '<' : '>', $order->id)))
+            ->orderBy('created_at', $older ? 'desc' : 'asc')
+            ->orderBy('id', $older ? 'desc' : 'asc')
+            ->first(['id', 'number']);
+    }
+
     private function stepAction(OrderStatus $status, OrderStatusManager $statuses): Action
     {
+        // The step forward reads "Traiter : …": one click moves the order on to its next step.
         $action = Action::make('to_'.$status->value)
             ->label(match ($status) {
-                OrderStatus::Confirmed => 'Confirmer',
-                OrderStatus::Preparing => 'Mettre en préparation',
-                OrderStatus::Shipped => 'Marquer expédiée vers l’intérieur',
-                OrderStatus::OutForDelivery => 'Mettre en livraison',
-                OrderStatus::Delivered => 'Marquer livrée',
+                OrderStatus::Confirmed => 'Traiter : confirmer',
+                OrderStatus::Preparing => 'Traiter : mettre en préparation',
+                OrderStatus::Shipped => 'Traiter : expédier vers l’intérieur',
+                OrderStatus::OutForDelivery => 'Traiter : mettre en livraison',
+                OrderStatus::Delivered => 'Traiter : marquer livrée',
                 OrderStatus::Cancelled => 'Annuler',
                 default => $status->getLabel(),
             })
+            ->icon($status === OrderStatus::Cancelled ? 'heroicon-o-x-circle' : 'heroicon-o-check-circle')
             ->color($status === OrderStatus::Cancelled ? 'danger' : 'primary')
             ->visible(fn (Order $record) => in_array($status, $statuses->availableSteps($record, auth()->user()), true))
             ->requiresConfirmation()

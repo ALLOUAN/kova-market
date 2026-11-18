@@ -74,6 +74,21 @@ class Settings extends Page
     /** Audience measurement identifiers (F-155), read by App\Services\Storefront\Analytics. */
     private const ANALYTICS_FIELDS = ['ga4_id', 'meta_pixel_id', 'tiktok_pixel_id', 'search_console_token', 'bing_token'];
 
+    /** Icons offered for the "Payez en ligne" reasons of the checkout (Font Awesome names). */
+    private const PERK_ICONS = [
+        'circle-check' => 'Validé',
+        'coins' => 'Monnaie, espèces',
+        'box-open' => 'Colis',
+        'shield-halved' => 'Sécurité',
+        'bolt' => 'Rapidité',
+        'truck-fast' => 'Livraison',
+        'mobile-screen' => 'Mobile Money',
+        'receipt' => 'Reçu',
+        'gift' => 'Cadeau, offre',
+        'percent' => 'Réduction',
+        'star' => 'Avantage',
+    ];
+
     /** Icons offered for the home page guarantees (Font Awesome names). */
     private const GUARANTEE_ICONS = [
         'truck-fast' => 'Livraison',
@@ -110,6 +125,8 @@ class Settings extends Page
             'payment' => [
                 'cash_on_delivery_limit' => Setting::get('payment.cash_on_delivery_limit'),
                 'online_timeout_minutes' => Setting::get('payment.online_timeout_minutes'),
+                'online_perks_badge' => config('storefront.online_payment_perks.badge'),
+                'online_perks' => array_values(config('storefront.online_payment_perks.items')),
             ],
             'orders' => ['weigh_tolerance' => Setting::get('orders.weigh_tolerance')],
             'notifications' => [
@@ -408,6 +425,33 @@ class Settings extends Page
                                                 ? 'Actif : proposé au checkout (Orange Money, MTN MoMo, Moov Money, Wave, carte).'
                                                 : 'Inactif : les clés CINETPAY_API_KEY et CINETPAY_API_PASSWORD du compte marchand ne sont pas encore renseignées sur le serveur.'),
                                     ]),
+                                Section::make('Message « Payez en ligne »')
+                                    ->description('Le bandeau animé sous les moyens de paiement de la page de commande : les avantages du paiement en ligne défilent un par un. Affiché seulement quand le paiement en ligne est actif.')
+                                    ->schema([
+                                        TextInput::make('payment.online_perks_badge')
+                                            ->label('Pastille')
+                                            ->placeholder('Payez en ligne')
+                                            ->maxLength(30),
+                                        Repeater::make('payment.online_perks')
+                                            ->label('Avantages')
+                                            ->helperText('Ils défilent dans cet ordre, un toutes les 2,5 secondes. Restez court (60 caractères) et vrai. Retirez-les tous pour masquer le bandeau.')
+                                            ->schema([
+                                                Select::make('icon')
+                                                    ->label('Icône')
+                                                    ->options(self::PERK_ICONS)
+                                                    ->default('circle-check')
+                                                    ->required(),
+                                                TextInput::make('text')->label('Texte')->required()->maxLength(60),
+                                            ])
+                                            ->table([
+                                                TableColumn::make('Icône')->width('30%'),
+                                                TableColumn::make('Texte')->markAsRequired(),
+                                            ])
+                                            ->reorderable()
+                                            ->maxItems(6)
+                                            ->addActionLabel('Ajouter un avantage')
+                                            ->defaultItems(0),
+                                    ]),
                                 Section::make('Notifications aux clients et aux livreurs')
                                     ->description('Confirmations de commande, suivi, codes de vérification et messages aux livreurs. L’e-mail part toujours quand le client en a donné un.')
                                     ->columns(2)
@@ -556,6 +600,8 @@ class Settings extends Page
             'delivery.assignment_mode' => $state['delivery']['assignment_mode'] ?? null,
             'payment.cash_on_delivery_limit' => $state['payment']['cash_on_delivery_limit'] ?? null,
             'payment.online_timeout_minutes' => $state['payment']['online_timeout_minutes'] ?? null,
+            'payment.online_perks_badge' => $state['payment']['online_perks_badge'] ?? null,
+            'payment.online_perks' => json_encode(array_values($state['payment']['online_perks'] ?? []), JSON_UNESCAPED_UNICODE),
             ...collect(self::ANALYTICS_FIELDS)->mapWithKeys(fn (string $field) => ["analytics.{$field}" => $state['analytics'][$field] ?? null])->all(),
             'identity.name' => $state['identity']['name'] ?? null,
             'identity.description' => $state['identity']['description'] ?? null,

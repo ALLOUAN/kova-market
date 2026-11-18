@@ -4,8 +4,11 @@ namespace Tests\Feature;
 
 use App\Enums\Role;
 use App\Filament\Pages\Settings;
+use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Notifications\BackInStockForCustomer;
+use App\Notifications\Channels\WhatsAppChannel;
 use App\Services\Account\PasswordRecovery;
 use App\Services\WhatsApp\CloudWhatsAppGateway;
 use App\Services\WhatsApp\TwilioWhatsAppGateway;
@@ -178,6 +181,27 @@ class WhatsAppTest extends TestCase
 
         $this->assertSame(['0', '1'], [Setting::get('notifications.whatsapp'), Setting::get('notifications.sms')]);
         $this->assertSame('HX'.str_repeat('b', 32), TwilioWhatsAppGateway::contentSid('order_placed'));
+    }
+
+    public function test_a_refused_message_never_breaks_an_action_sent_on_the_spot_but_is_retried_when_queued(): void
+    {
+        $this->app->instance(WhatsAppGateway::class, new class implements WhatsAppGateway
+        {
+            public function send(string $phone, WhatsAppMessage $message): void
+            {
+                throw new WhatsAppException('WhatsApp (Twilio) : Twilio could not find a Channel with the specified From address (code 63007)');
+            }
+        });
+        $channel = app(WhatsAppChannel::class);
+        $notification = new BackInStockForCustomer(Product::factory()->create());
+        $customer = User::factory()->customer()->create();
+
+        config(['queue.default' => 'sync']);
+        $channel->send($customer, $notification);
+
+        config(['queue.default' => 'database']);
+        $this->expectException(WhatsAppException::class);
+        $channel->send($customer, $notification);
     }
 
     private function fakeGateway(): WhatsAppGateway

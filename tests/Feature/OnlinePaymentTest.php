@@ -8,6 +8,7 @@ use App\Enums\Role;
 use App\Enums\StockMovementReason;
 use App\Enums\TransactionStatus;
 use App\Events\OrderPlaced;
+use App\Filament\Pages\Settings;
 use App\Filament\Resources\Orders\Pages\ViewOrder;
 use App\Filament\Resources\Orders\RelationManagers\PaymentsRelationManager;
 use App\Filament\Resources\Payments\Pages\ListPayments;
@@ -125,13 +126,42 @@ class OnlinePaymentTest extends TestCase
     public function test_online_payment_is_offered_only_once_cinetpay_is_configured(): void
     {
         $this->addToCart();
-        $this->get('/commande')->assertOk()->assertSeeText('Paiement en ligne')->assertSeeText('CinetPay');
+        $this->get('/commande')->assertOk()->assertSeeText('Paiement en ligne')->assertSeeText('CinetPay')
+            // The reasons to pay online, under the payment methods; a click chooses online payment.
+            ->assertSeeText('Aucune monnaie à préparer pour le livreur')
+            ->assertSee('data-choose="payment-cinetpay"', false);
 
         config(['services.cinetpay.api_key' => null]);
 
-        $this->get('/commande')->assertOk()->assertDontSeeText('Paiement en ligne');
+        $this->get('/commande')->assertOk()->assertDontSeeText('Paiement en ligne')->assertDontSeeText('Aucune monnaie à préparer pour le livreur');
         $this->placeOrder()->assertSessionHasErrors('payment_method');
         $this->assertSame(0, Order::count());
+    }
+
+    public function test_the_pay_online_band_is_set_in_the_back_office(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->actingAs(User::factory()->staff(Role::SuperAdmin)->create());
+
+        Livewire::test(Settings::class)
+            ->fillForm([
+                'payment.online_perks_badge' => 'Offre en ligne',
+                'payment.online_perks' => [['icon' => 'gift', 'text' => 'Livraison offerte en payant en ligne']],
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        auth()->logout();
+
+        $this->addToCart();
+        $this->get('/commande')->assertOk()
+            ->assertSeeText('Offre en ligne')
+            ->assertSeeText('Livraison offerte en payant en ligne')
+            ->assertSee('fa-gift', false)
+            ->assertDontSeeText('Aucune monnaie à préparer pour le livreur');
+
+        // No reason left: no band.
+        Setting::store(['payment.online_perks' => '[]']);
+        $this->get('/commande')->assertOk()->assertDontSeeText('Offre en ligne');
     }
 
     public function test_the_whole_journey_from_the_cart_to_the_confirmed_payment(): void

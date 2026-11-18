@@ -802,8 +802,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--kova-orange-60
 .kova-pay-body { display: grid; gap: 4px; min-width: 0; }
 .kova-pay-body strong { font-family: var(--kova-font-heading); font-size: 16px; color: var(--kova-navy); }
 .kova-pay-body > span { font-size: 14px; color: var(--kova-text-body); line-height: 1.45; }
-.kova-pay-logos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.kova-pay-logos img { height: 26px; width: auto; border-radius: 4px; border: 1px solid var(--kova-border); background: #fff; }
+.kova-pay-logos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.kova-pay-logos img { height: 40px; width: auto; padding: 3px; border-radius: 6px; border: 1px solid var(--kova-border); background: #fff; }
 /* The theme's radio look is not used here: the native radio, in the brand orange. */
 .kova-pay-option input[type="radio"] { opacity: 1 !important; position: static !important; appearance: auto; }
 
@@ -2302,24 +2302,6 @@ a.kova-contact-card:hover { box-shadow: 0 10px 24px rgba(0, 0, 0, .25); transfor
 .kova-protection__brands i { display: inline-flex; align-items: center; font-size: 18px; color: var(--kova-navy); }
 .kova-protection__text { margin: 0; font-size: 13px; line-height: 1.55; color: var(--kova-text-muted); }
 
-.kova-protection__chat {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin: 4px 18px 0;
-    padding: 12px 16px;
-    border-radius: 999px;
-    background: #25d366;
-    font-size: 14px;
-    font-weight: 700;
-    color: #fff;
-    text-decoration: none;
-    box-shadow: 0 6px 16px rgb(37 211 102 / .28);
-    transition: background .2s, transform .2s;
-}
-.kova-protection__chat i { font-size: 19px; }
-.kova-protection__chat:hover, .kova-protection__chat:focus-visible { background: #1ebe5a; color: #fff; transform: translateY(-1px); }
 .kova-protection__note {
     display: flex;
     align-items: flex-start;
@@ -2333,7 +2315,7 @@ a.kova-contact-card:hover { box-shadow: 0 10px 24px rgba(0, 0, 0, .25); transfor
 }
 .kova-protection__note i { margin-top: 2px; color: var(--kova-success); }
 @media (prefers-reduced-motion: reduce) {
-    .kova-protection__arrow, .kova-protection__chat { transition: none; }
+    .kova-protection__arrow { transition: none; }
 }
 
 /* ------------------------------------------------------------------ Assistance (customer area)
@@ -2589,3 +2571,452 @@ textarea.kova-wa-input::placeholder { color: #8a8170 !important; }
 @media (min-width: 992px) {
     .kova-protection--wide .kova-protection__list li + li { border-left: 1px dashed var(--kova-border); padding-left: 24px; margin-left: -12px; }
 }
+
+/* "Ajouter" and "Acheter" on the product cards: the outline button adds, the orange one buys (stacked by the theme's .prd-btn-grp). */
+.kova-card-buttons:not(.kova-card-cart), .kova-card-buttons:not(.kova-card-cart) form { display: flex; gap: 8px; }
+.kova-card-buttons:not(.kova-card-cart) form { flex: 1; margin: 0; }
+.kova-card-buttons .kova-card-add, .kova-card-buttons .kova-card-buy { flex: 1; min-width: 0; justify-content: center; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+.kova-card-buttons .kova-card-buy { background: var(--kova-orange-600); border-color: var(--kova-orange-600); color: #fff; }
+.kova-card-buttons .kova-card-buy:hover { background: var(--kova-navy); border-color: var(--kova-navy); color: #fff; }
+.kova-card-cart.kova-card-buttons, .kova-card-cart.kova-card-buttons form { display: flex; flex-wrap: wrap; gap: 6px; }
+.kova-card-cart-btn--buy { background: var(--kova-navy); }
+.kova-card-cart-btn--buy:hover { background: var(--kova-orange-600); }
+
+/* Checkout: "Payez en ligne", the reasons to pay online one after the other under the payment methods (a click
+   chooses online payment). A light sheen runs across, the icon pulses; still when motion is reduced. */
+.kova-pay-perks {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin-top: 14px;
+    padding: 12px 14px;
+    overflow: hidden;
+    border: 1px solid #b7e4c7;
+    border-radius: 12px;
+    background: linear-gradient(110deg, #e9f8ef 0%, #f3fbf6 100%);
+    color: #0a502c;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .2s, box-shadow .2s;
+}
+.kova-pay-perks:hover, .kova-pay-perks:focus-visible { border-color: #0e7d42; box-shadow: 0 6px 18px rgb(14 125 66 / .15); }
+.kova-pay-perks::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / .75) 50%, transparent 70%);
+    transform: translateX(-100%);
+    animation: kova-pay-sheen 3.5s ease-in-out infinite;
+    pointer-events: none;
+}
+.kova-pay-perks__badge {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #0e7d42;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.kova-pay-perks__badge i { animation: kova-pay-pulse 1.6s ease-in-out infinite; }
+.kova-pay-perks__list { position: relative; flex: 1; min-width: 0; height: 22px; }
+.kova-pay-perks__item {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity .45s ease, transform .45s ease;
+}
+.kova-pay-perks__item i { color: #0e7d42; }
+.kova-pay-perks__item.is-active { opacity: 1; transform: translateY(0); }
+@keyframes kova-pay-sheen { 0%, 40% { transform: translateX(-100%); } 70%, 100% { transform: translateX(100%); } }
+@keyframes kova-pay-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.25); } }
+@media (max-width: 575px) {
+    .kova-pay-perks { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .kova-pay-perks__list { flex: none; width: 100%; height: 40px; }
+    .kova-pay-perks__item { white-space: normal; align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .kova-pay-perks::after, .kova-pay-perks__badge i { animation: none; }
+    .kova-pay-perks__list { height: auto; }
+    .kova-pay-perks__item { position: static; opacity: 1; transform: none; transition: none; }
+}
+
+/* Stronger "Payez en ligne": the frame glows, the badge breathes, each reason bounces in from below and leaves upward,
+   the sheen passes more often. */
+.kova-pay-perks { border-width: 2px; animation: kova-pay-glow 2.4s ease-in-out infinite; }
+.kova-pay-perks::after { background: linear-gradient(110deg, transparent 25%, rgb(255 255 255 / .95) 50%, transparent 75%); animation-duration: 2.2s; }
+.kova-pay-perks__badge { animation: kova-pay-breathe 2.4s ease-in-out infinite; }
+.kova-pay-perks__badge i { animation: kova-pay-bolt 1.2s ease-in-out infinite; }
+.kova-pay-perks__item { font-size: 15px; transform: translateY(100%) scale(.9); transition: opacity .5s ease, transform .6s cubic-bezier(.34, 1.56, .64, 1); }
+.kova-pay-perks__item.is-leaving { opacity: 0; transform: translateY(-100%) scale(.9); }
+.kova-pay-perks__item.is-active { transform: translateY(0) scale(1); }
+.kova-pay-perks__item.is-active i { animation: kova-pay-pop .6s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes kova-pay-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(14 125 66 / .25); } 50% { box-shadow: 0 0 0 6px rgb(14 125 66 / 0); border-color: #0e7d42; } }
+@keyframes kova-pay-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes kova-pay-bolt { 0%, 100% { transform: scale(1) rotate(0); } 25% { transform: scale(1.35) rotate(-12deg); } 50% { transform: scale(1) rotate(0); } }
+@keyframes kova-pay-pop { 0% { transform: scale(0) rotate(-90deg); } 100% { transform: scale(1) rotate(0); } }
+@media (prefers-reduced-motion: reduce) {
+    .kova-pay-perks, .kova-pay-perks__badge, .kova-pay-perks__badge i, .kova-pay-perks__item.is-active i { animation: none; }
+}
+.kova-pay-perks__list { overflow: hidden; height: 26px; }
+@media (max-width: 575px) { .kova-pay-perks__list { height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .kova-pay-perks__list { overflow: visible; height: auto; } }
+
+/* Quantity offer on the product page ("Offres et bundles"): one card per tier, the chosen one outlined. */
+.kova-offer { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.kova-offer__title { font-size: 15px; font-weight: 700; color: #021732; margin-bottom: 4px; }
+.kova-offer__title i { color: #f85000; margin-right: 6px; }
+.kova-offer__choice { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 2px solid #e4e7ec; border-radius: 12px; background: #fff; cursor: pointer; transition: border-color .2s, box-shadow .2s, background .2s; }
+.kova-offer__choice:hover { border-color: #ffb27a; }
+.kova-offer__choice:has(input:checked) { border-color: #f85000; background: #fff7f1; box-shadow: 0 6px 18px rgb(248 80 0 / .12); }
+.kova-offer__choice input { position: absolute; opacity: 0; pointer-events: none; }
+.kova-offer__radio { flex: none; width: 20px; height: 20px; border: 2px solid #98a2b3; border-radius: 50%; display: grid; place-items: center; }
+.kova-offer__choice:has(input:checked) .kova-offer__radio { border-color: #f85000; }
+.kova-offer__choice:has(input:checked) .kova-offer__radio::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #f85000; }
+.kova-offer__choice:has(input:focus-visible) { outline: 2px solid #f85000; outline-offset: 2px; }
+.kova-offer__text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; color: #021732; }
+.kova-offer__saving { font-size: 13px; font-weight: 600; color: #0e7d42; }
+.kova-offer__badge { position: absolute; top: -10px; right: 14px; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #ff6a1a, #cc4400); }
+.kova-offer__price { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.kova-offer__price strong { font-size: 16px; color: #021732; }
+.kova-offer__price del { font-size: 12px; color: #98a2b3; }
+.kova-offer-applied { color: #0e7d42; font-weight: 600; }
+
+/* Home "Offres et bundles" carousel (pages/home/offers-carousel): the closing banner's look, one offer per slide. */
+.kova-offers-carousel { position: relative; }
+.kova-offers-carousel .swiper { overflow: hidden; border-radius: 20px; }
+.kova-offers-carousel .swiper-slide { height: auto; }
+.kova-offers-carousel .rbt-product-banner { height: 100%; margin: 0; }
+.kova-offers-carousel__note { display: block; margin-top: 4px; font-size: 13px; font-weight: 600; color: #667085; }
+.kova-offers-carousel__nav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 18px; }
+.kova-offers-carousel__arrow { width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; color: #021732; background: #f2f4f7; cursor: pointer; transition: background .2s, color .2s, transform .2s; }
+.kova-offers-carousel__arrow:hover { color: #fff; background: #cc4400; transform: translateY(-1px); }
+.kova-offers-carousel__dots { display: flex; gap: 8px; position: static !important; width: auto !important; transform: none !important; }
+.kova-offers-carousel__dot { width: 9px; height: 9px; border-radius: 999px; background: #d0d5dd; cursor: pointer; transition: width .3s, background .3s; }
+.kova-offers-carousel__dot.is-active { width: 28px; background: #cc4400; }
+
+/* Offer and bundle slides show a product photo, not a wide banner picture: the photo whole in the right half, the
+   text in the left one, never over each other. White photo backgrounds melt into the banner's grey. */
+.kova-offers-carousel .rbt-product-banner.kova-offer-slide--product .rbt-product-banner-content { max-width: 58%; }
+.kova-offers-carousel .rbt-product-banner.kova-offer-slide--product .rbt-product-banner-content .rbt-content-section { max-width: none; }
+.kova-offers-carousel .rbt-product-banner.kova-offer-slide--product .rbt-product-banner-img { left: auto; right: 0; top: 0; bottom: 0; width: 42%; max-width: none; height: 100%; display: flex; align-items: center; justify-content: center; padding: 36px 48px 36px 0; }
+.kova-offers-carousel .rbt-product-banner.kova-offer-slide--product .rbt-product-banner-img img { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 18px; mix-blend-mode: multiply; transform: none; }
+.kova-offers-carousel .rbt-product-banner.kova-offer-slide--product .rbt-banner-title { word-break: normal; overflow-wrap: anywhere; }
+@media (max-width: 991px) {
+    .kova-offers-carousel .rbt-product-banner.kova-offer-slide--product .rbt-product-banner-content { max-width: 100%; }
+    .kova-offers-carousel .rbt-product-banner.kova-offer-slide--product .rbt-product-banner-img { position: relative; width: 100%; height: 240px; padding: 0 24px 24px; }
+}
+
+/* Product page: the bundles holding this product ("Achetez-le en bundle"), one card each with its quick add. */
+.kova-bundle-offers { display: grid; gap: 10px; }
+.kova-bundle-offer { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 2px dashed #ffb27a; border-radius: 12px; background: #fffaf6; }
+.kova-bundle-offer__img { flex: none; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px #eaecf0; }
+.kova-bundle-offer__img img { width: 100%; height: 100%; object-fit: contain; }
+.kova-bundle-offer__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.kova-bundle-offer__name { font-size: 14px; font-weight: 700; color: #021732; line-height: 1.3; }
+.kova-bundle-offer__name:hover { color: #cc4400; }
+.kova-bundle-offer__contents { font-size: 12px; color: #667085; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kova-bundle-offer__prices { display: flex; align-items: baseline; gap: 8px; }
+.kova-bundle-offer__prices strong { font-size: 15px; color: #021732; }
+.kova-bundle-offer__prices del { font-size: 12px; color: #98a2b3; }
+.kova-bundle-offer__btn { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 700; color: #fff; background: #cc4400; cursor: pointer; transition: background .2s, transform .2s; }
+.kova-bundle-offer__btn:hover { background: #a33400; transform: translateY(-1px); }
+.kova-bundle-offer .kova-offer__badge { right: 14px; }
+@media (max-width: 575px) { .kova-bundle-offer { flex-wrap: wrap; } .kova-bundle-offer form { width: 100%; } .kova-bundle-offer__btn { width: 100%; justify-content: center; } }
+
+/* Quantity offer slide of the home carousel: the offer's choices for the pictured product, as on its page. */
+.kova-offer.kova-offer--slide { list-style: none; margin: 22px 0 0; padding: 0; max-width: 460px; gap: 12px; }
+.kova-offer--slide .kova-offer__choice { margin: 0; padding: 12px 16px; cursor: pointer; color: inherit; text-decoration: none; }
+.kova-offer--slide .kova-offer__choice:hover { border-color: #ffb27a; }
+.kova-offer--slide .kova-offer__choice:focus-visible { outline: 2px solid #f85000; outline-offset: 2px; }
+.kova-offer--slide .kova-offer__choice.is-selected { border-color: #f85000; background: #fff7f1; box-shadow: 0 6px 18px rgb(248 80 0 / .12); }
+.kova-offer--slide .kova-offer__choice.is-selected .kova-offer__radio { border-color: #f85000; }
+.kova-offer--slide .kova-offer__choice.is-selected .kova-offer__radio::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #f85000; }
+.kova-offer--slide .kova-offer__text strong { font-size: 16px; }
+.kova-offer--slide + .kova-offers-carousel__note { margin-top: 10px; }
+/* The theme hides a .swiper until its script starts it; a single offer is never started (nothing to turn): shown. */
+.kova-offers-carousel .swiper { visibility: visible; }
+/* Home carousel tiers act on a click: add to the cart (button) or open the product (link). */
+.kova-offer__form { margin: 0; }
+.kova-offer--slide button.kova-offer__choice { width: 100%; font: inherit; text-align: left; }
+.kova-offer--slide .kova-offer__choice { transition: border-color .2s, background .2s, box-shadow .2s, transform .15s; }
+.kova-offer--slide .kova-offer__choice:hover { border-color: #f85000; background: #fff7f1; box-shadow: 0 8px 20px rgb(248 80 0 / .14); transform: translateY(-1px); }
+.kova-offer--slide .kova-offer__choice:active { transform: translateY(0) scale(.99); }
+.kova-offer--slide .kova-offer__choice.is-loading { opacity: .6; pointer-events: none; }
+.kova-offer__cta { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: #cc4400; font-size: 14px; transition: background .2s, transform .2s; }
+.kova-offer--slide .kova-offer__choice:hover .kova-offer__cta { background: #a33400; transform: scale(1.08); }
+
+/* ---------- Home "Offres et bundles" slide (pages/home/offer-slide): night blue card, glowing halo, tiers side by side ---------- */
+.kos { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); align-items: center; gap: 24px; min-height: 360px; padding: 36px 44px; border-radius: 28px; color: #fff; background: linear-gradient(135deg, #021732 0%, #0a2448 55%, #133766 100%); box-shadow: 0 24px 60px rgb(2 23 50 / .28); }
+.kos::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(rgb(255 255 255 / .04) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .04) 1px, transparent 1px); background-size: 34px 34px; mask-image: linear-gradient(90deg, #000 0%, transparent 70%); }
+.kos__glow { position: absolute; z-index: -1; border-radius: 50%; filter: blur(70px); opacity: .55; pointer-events: none; }
+.kos__glow--a { width: 340px; height: 340px; right: 4%; top: -18%; background: #f85000; animation: kos-drift 9s ease-in-out infinite; }
+.kos__glow--b { width: 260px; height: 260px; right: 28%; bottom: -30%; background: #c69e3e; opacity: .35; animation: kos-drift 11s ease-in-out infinite reverse; }
+@keyframes kos-drift { 50% { transform: translate(-24px, 18px) scale(1.08); } }
+
+.kos__body { min-width: 0; }
+.kos__eyebrow { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 6px 8px 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: rgb(255 255 255 / .9); background: rgb(255 255 255 / .08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); backdrop-filter: blur(8px); }
+.kos__eyebrow i { color: #ff8a4c; }
+.kos__eyebrow-tag { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #ff6a1a, #cc4400); }
+.kos .kos__title { margin: 0; font-size: clamp(24px, 2.6vw, 36px); font-weight: 800; line-height: 1.1; letter-spacing: -.02em; color: #fff; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kos__sub { margin: 8px 0 0; font-size: 15px; color: rgb(255 255 255 / .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.kos__tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin-top: 26px; max-width: 600px; }
+.kos__tier { position: relative; }
+.kos__tier form { height: 100%; margin: 0; }
+.kos__tier-hit { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 16px 14px 14px; border: 0; border-radius: 18px; font: inherit; text-align: left; color: #fff; text-decoration: none; cursor: pointer; background: rgb(255 255 255 / .07); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); backdrop-filter: blur(10px); transition: transform .25s cubic-bezier(.2,.8,.2,1), background .25s, box-shadow .25s; }
+.kos__tier-hit:hover, .kos__tier-hit:focus-visible { transform: translateY(-4px); background: rgb(255 255 255 / .13); box-shadow: inset 0 0 0 1px rgb(255 138 76 / .8), 0 14px 30px rgb(0 0 0 / .25); outline: none; color: #fff; }
+.kos__tier.is-featured .kos__tier-hit { background: linear-gradient(160deg, rgb(248 80 0 / .28), rgb(255 255 255 / .06)); box-shadow: inset 0 0 0 1.5px #ff6a1a, 0 10px 26px rgb(248 80 0 / .25); }
+.kos__tier-badge { position: absolute; top: -10px; left: 12px; z-index: 1; padding: 3px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; color: #021732; background: linear-gradient(135deg, #f5d77a, #c69e3e); box-shadow: 0 6px 14px rgb(198 158 62 / .35); white-space: nowrap; }
+.kos__tier-qty { display: flex; align-items: baseline; gap: 6px; font-size: 30px; font-weight: 800; line-height: 1; }
+.kos__tier-qty small { font-size: 13px; font-weight: 600; color: rgb(255 255 255 / .7); }
+.kos__tier-saving { margin-top: 6px; font-size: 12.5px; font-weight: 700; color: #7fe0a8; }
+.kos__tier-price { margin-top: 8px; font-size: 17px; font-weight: 800; }
+.kos__tier-was { font-size: 12px; color: rgb(255 255 255 / .5); }
+.kos__tier-cta { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: #fff; background: #cc4400; transition: background .2s; }
+.kos__tier-hit:hover .kos__tier-cta { background: #f85000; }
+.kos__tier-hit.is-loading { opacity: .6; pointer-events: none; }
+.kos__hint { margin: 16px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: rgb(255 255 255 / .6); }
+.kos__hint a { color: #ff8a4c; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+.kos__prices { display: flex; align-items: baseline; gap: 12px; margin-top: 20px; }
+.kos__prices strong { font-size: 34px; font-weight: 800; letter-spacing: -.02em; }
+.kos__prices del { font-size: 16px; color: rgb(255 255 255 / .5); }
+.kos__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+.kos__actions form { margin: 0; }
+.kos__btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border: 0; border-radius: 999px; font-size: 15px; font-weight: 700; text-decoration: none; cursor: pointer; transition: transform .2s, box-shadow .2s, background .2s; }
+.kos__btn--primary { color: #fff; background: linear-gradient(135deg, #ff6a1a, #cc4400); box-shadow: 0 10px 24px rgb(248 80 0 / .35); }
+.kos__btn--primary:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgb(248 80 0 / .45); color: #fff; }
+.kos__btn--ghost { color: #fff; background: rgb(255 255 255 / .08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); }
+.kos__btn--ghost:hover { background: rgb(255 255 255 / .16); color: #fff; }
+
+.kos__visual { position: relative; display: grid; place-items: center; height: 100%; min-height: 280px; }
+.kos__halo { position: absolute; width: min(320px, 90%); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / .95), rgb(255 255 255 / .75) 45%, rgb(255 255 255 / .12) 70%, transparent 72%); box-shadow: 0 0 80px rgb(255 138 76 / .35); }
+.kos__visual img { position: relative; max-width: 78%; max-height: 260px; object-fit: contain; filter: drop-shadow(0 24px 30px rgb(0 0 0 / .35)); animation: kos-float 6s ease-in-out infinite; }
+@keyframes kos-float { 50% { transform: translateY(-10px) rotate(-1.5deg); } }
+.kos__sticker { position: absolute; top: 8%; right: 6%; display: grid; place-items: center; width: 74px; height: 74px; border-radius: 50%; font-size: 17px; font-weight: 800; line-height: 1; text-align: center; color: #fff; background: linear-gradient(135deg, #ff6a1a, #cc4400); box-shadow: 0 10px 24px rgb(248 80 0 / .45); transform: rotate(-10deg); }
+.kos__sticker small { font-size: 12px; }
+
+@media (max-width: 991px) {
+    .kos { grid-template-columns: 1fr; padding: 28px 22px; gap: 8px; }
+    .kos__visual { order: -1; min-height: 190px; }
+    .kos__halo { width: 200px; }
+    .kos__visual img { max-height: 170px; }
+    .kos__sticker { width: 58px; height: 58px; font-size: 14px; }
+}
+@media (max-width: 575px) {
+    .kos__tiers { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .kos__tier-hit { padding: 14px 10px 12px; border-radius: 14px; }
+    .kos__tier-qty { font-size: 24px; }
+    .kos__tier-price { font-size: 14px; }
+    .kos__tier-cta { padding: 5px 9px; font-size: 11.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .kos__glow, .kos__visual img { animation: none; } }
+/* Every offer slide as tall as the others (no grey band under a shorter one); stickers and tags kept on one line. */
+.kova-offers-carousel .swiper-slide { display: flex; }
+.kova-offers-carousel .swiper-slide > .kos { width: 100%; height: 100%; }
+.kos__eyebrow, .kos__eyebrow-tag { white-space: nowrap; }
+.kos__sticker { width: auto; height: auto; min-width: 74px; min-height: 74px; padding: 0 16px; border-radius: 999px; white-space: nowrap; font-size: 18px; }
+.kos__sticker small { margin-left: 1px; }
+@media (max-width: 991px) {
+    .kos__sticker { min-width: 58px; min-height: 58px; padding: 0 12px; font-size: 14px; }
+}
+@media (max-width: 575px) {
+    .kos__eyebrow-tag { display: none; }
+    .kos__tier-badge { left: 6px; right: 6px; top: -9px; overflow: hidden; text-overflow: ellipsis; text-align: center; font-size: 9px; padding: 2px 6px; }
+    .kos__sub { white-space: normal; }
+}
+.kos__sticker { display: flex; align-items: center; justify-content: center; gap: 1px; }
+/* Offer slides and offer badges in flat colours: no gradient, no blurred glow. */
+.kos { background: #0a2448; box-shadow: 0 18px 40px rgb(2 23 50 / .22); }
+.kos::before, .kos__glow { display: none; }
+.kos__eyebrow { background: #14335f; box-shadow: none; backdrop-filter: none; }
+.kos__eyebrow-tag, .kos__sticker, .kos__btn--primary, .kova-offer__badge { background: #f85000; }
+.kos__btn--primary { box-shadow: none; }
+.kos__btn--primary:hover { background: #cc4400; box-shadow: none; }
+.kos__btn--ghost { background: transparent; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .35); }
+.kos__btn--ghost:hover { background: #14335f; }
+.kos__tier-hit { background: #14335f; box-shadow: none; backdrop-filter: none; }
+.kos__tier-hit:hover, .kos__tier-hit:focus-visible { background: #1b3f72; box-shadow: inset 0 0 0 1.5px #f85000; }
+.kos__tier.is-featured .kos__tier-hit { background: #14335f; box-shadow: inset 0 0 0 2px #f85000; }
+.kos__tier-badge { background: #c69e3e; box-shadow: none; }
+.kos__tier-cta { background: #f85000; }
+.kos__tier-hit:hover .kos__tier-cta { background: #cc4400; }
+.kos__halo { background: #fff; box-shadow: none; opacity: .95; }
+.kos__visual img { filter: none; }
+.kos__sticker { box-shadow: none; }
+
+/* What the logo's "A" wears during an event (partials/decor/accessory, App\Support\SeasonalDecor): placed in
+   percentages of the logo, so it follows it at every size; lights twinkle one after the other. */
+.kova-logo-decor { position: relative; display: inline-block; }
+.kova-logo-accessory { position: absolute; height: auto; overflow: visible; pointer-events: none; filter: drop-shadow(0 2px 2px rgb(2 23 50 / .25)); }
+.kova-logo-accessory--santa-hat { left: 64%; top: -38%; width: 30%; transform-origin: 50% 80%; animation: kova-decor-sway 4s ease-in-out infinite; }
+.kova-logo-accessory--party-hat { left: 70%; top: -52%; width: 16%; transform: rotate(14deg); }
+.kova-logo-accessory--heart { left: 71%; top: -30%; width: 15%; }
+.kova-logo-accessory--bunny-ears { left: 68%; top: -58%; width: 20%; transform: rotate(-6deg); }
+.kova-logo-accessory--flower { left: 71%; top: -26%; width: 15%; animation: kova-decor-spin 12s linear infinite; }
+.kova-logo-accessory--crescent { left: 71%; top: -34%; width: 15%; }
+.kova-logo-accessory--flag { left: 75%; top: -54%; width: 17%; }
+.kova-logo-accessory--grad-cap { left: 66%; top: -30%; width: 24%; transform: rotate(-8deg); }
+.kova-logo-accessory--price-tag { left: 73%; top: -24%; width: 13%; transform-origin: 50% 0; animation: kova-decor-swing 3s ease-in-out infinite; }
+.kova-logo-accessory__fur { fill: #fff; stroke: #e7e9ee; stroke-width: 1.5; }
+.kova-logo-accessory__led { fill: #fff; animation: kova-decor-twinkle 1.8s ease-in-out infinite; }
+.kova-logo-accessory__led--1 { fill: #4fb3ff; animation-delay: 0s; }
+.kova-logo-accessory__led--2 { fill: #3ddc84; animation-delay: .35s; }
+.kova-logo-accessory__led--3 { fill: #ff5a7a; animation-delay: .7s; }
+.kova-logo-accessory__led--4 { fill: #ffc93c; animation-delay: 1.05s; }
+.kova-logo-accessory__led--5 { fill: #b38bff; animation-delay: 1.4s; }
+.kova-logo-accessory__beat { transform-origin: 50% 50%; transform-box: fill-box; animation: kova-decor-beat 1.4s ease-in-out infinite; }
+.kova-logo-accessory__wave { transform-origin: 0 50%; transform-box: fill-box; animation: kova-decor-wave 2.4s ease-in-out infinite; }
+@keyframes kova-decor-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@keyframes kova-decor-sway { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(-5deg); } }
+@keyframes kova-decor-swing { 0%, 100% { transform: rotate(6deg); } 50% { transform: rotate(-6deg); } }
+@keyframes kova-decor-spin { to { transform: rotate(360deg); } }
+@keyframes kova-decor-beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.14); } 30% { transform: scale(1); } 45% { transform: scale(1.1); } }
+@keyframes kova-decor-wave { 0%, 100% { transform: skewY(0); } 50% { transform: skewY(-4deg); } }
+@media (prefers-reduced-motion: reduce) { .kova-logo-accessory, .kova-logo-accessory * { animation: none !important; } }
+
+/* ---------- Event decorations (partials/decor/event, App\Support\SeasonalDecor::sides, config/decorations.php) ----------
+   Wide screens: a column in each white margin beside the 1320 px content, just under the sticky header (z 99), its
+   threads coming out from under the menu bar and never over the header's links. Smaller screens: a garland hanging
+   under the header. Never clickable. */
+.kxd-host { position: relative; }
+.kxd, .kxd * { pointer-events: none; }
+.kxd__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.kxd__side { position: fixed; top: 0; bottom: 0; z-index: 98; display: none; flex-direction: column; justify-content: space-between; width: clamp(0px, calc((100vw - 1320px) / 2 - 16px), 260px); }
+.kxd__side--left { left: 0; }
+.kxd__side--right { right: 0; transform: scaleX(-1); }
+.kxd__gifts { display: block; width: 100%; height: auto; max-height: 22vh; }
+@keyframes kxd-swing { 0%, 100% { transform: rotate(2.2deg); } 50% { transform: rotate(-2.2deg); } }
+.kxd__twinkle { animation: kxd-twinkle 3.2s ease-in-out infinite; }
+.kxd__twinkle--late { animation-delay: -1.6s; }
+@keyframes kxd-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (min-width: 1600px) { .kxd__side { display: flex; } }
+
+.kxd__garland { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: space-around; height: 0; padding: 0 12px; }
+.kxd__garland::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--kxd-garland, #c8102e); border-bottom: 2px solid var(--kxd-garland-trim, #d4ad4f); }
+.kxd__drop { position: relative; display: flex; flex-direction: column; align-items: center; transform-origin: 50% 0; animation: kxd-swing 4s ease-in-out infinite; animation-delay: var(--kxd-delay, 0s); }
+.kxd__drop::before { content: ""; flex: none; width: 1.5px; height: var(--kxd-len, 12px); background: var(--kxd-thread, #c69e3e); }
+.kxd__drop svg { flex: none; width: 16px; height: 19px; }
+@media (min-width: 1600px) { .kxd__garland { display: none; } }
+@media (max-width: 991px) { .kxd__drop:nth-child(n+11) { display: none; } }
+@media (max-width: 575px) { .kxd__drop:nth-child(n+8) { display: none; } .kxd__drop svg { width: 14px; height: 16px; } }
+@media (prefers-reduced-motion: reduce) { .kxd__swing, .kxd__twinkle, .kxd__drop { animation: none; } }
+.kxd__caption { font: 800 19px/1 Poppins, Arial, sans-serif; fill: #c69e3e; letter-spacing: .02em; }
+/* An event illustration in each margin, under the whole header (200 px tall on wide screens), its outer edge against
+   the window: never mirrored, the right picture is drawn for the right. */
+.kxd__side--image { top: 200px; justify-content: flex-start; }
+.kxd__side--image.kxd__side--right { transform: none; }
+.kxd__side--image img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: left top; }
+.kxd__side--image.kxd__side--right img { object-position: right top; }
+/* Illustrated events in motion, as the drawn Christmas: the picture sways from the top like a hanging decoration,
+   and the event's sparkles move over it ("motion" in config/decorations.php). */
+.kxd__side--image { overflow: hidden; }
+.kxd__side--image img { transform-origin: 50% 0; animation: kxd-hang 8s ease-in-out infinite; }
+.kxd__side--image.kxd__side--right img { animation-delay: -4s; }
+@keyframes kxd-hang { 0%, 100% { transform: rotate(.7deg); } 50% { transform: rotate(-.7deg) translateY(4px); } }
+.kxd__particles { position: absolute; inset: 0; overflow: hidden; }
+.kxd__particle { position: absolute; left: var(--kxd-px); width: var(--kxd-ps); height: var(--kxd-ps); animation-duration: var(--kxd-pd); animation-delay: var(--kxd-pdelay); animation-iteration-count: infinite; filter: drop-shadow(0 1px 1px rgb(0 0 0 / .15)); }
+/* Confetti, petals, little flags: falling while turning and drifting. */
+.kxd__particles--fall .kxd__particle { top: -6%; animation-name: kxd-fall; animation-timing-function: linear; }
+@keyframes kxd-fall {
+    0% { transform: translate(0, 0) rotate(0); opacity: 0; }
+    8% { opacity: 1; }
+    50% { transform: translate(18px, 55vh) rotate(200deg); }
+    92% { opacity: 1; }
+    100% { transform: translate(-10px, 108vh) rotate(380deg); opacity: 0; }
+}
+/* Hearts: rising and swaying, fading near the top. */
+.kxd__particles--rise .kxd__particle { bottom: -6%; animation-name: kxd-rise; animation-timing-function: ease-in-out; }
+@keyframes kxd-rise {
+    0% { transform: translate(0, 0) scale(.8); opacity: 0; }
+    10% { opacity: 1; }
+    50% { transform: translate(-14px, -50vh) scale(1); }
+    85% { opacity: .9; }
+    100% { transform: translate(12px, -100vh) scale(1.1); opacity: 0; }
+}
+/* Stars: in place, twinkling. */
+.kxd__particles--twinkle .kxd__particle { top: var(--kxd-py); animation-name: kxd-sparkle; animation-duration: calc(var(--kxd-pd) / 4); animation-timing-function: ease-in-out; }
+@keyframes kxd-sparkle { 0%, 100% { transform: scale(.55) rotate(0); opacity: .25; } 50% { transform: scale(1.1) rotate(20deg); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .kxd__side--image img { animation: none; }
+    .kxd__particles { display: none; }
+}
+/* An illustration in layers (partials/decor/event, php artisan decor:scenes): the still background, and each element
+   back in its hole, moving around its own pivot. The whole scene sways like the other illustrations; the right side
+   is the left one mirrored ("scale" composes with the sway). */
+.kxd__scene { position: relative; width: 100%; transform-origin: 50% 0; animation: kxd-hang 8s ease-in-out infinite; }
+.kxd__side--image.kxd__side--right .kxd__scene { animation-delay: -4s; }
+.kxd__side--image.kxd__side--right .kxd__scene--mirror { scale: -1 1; }
+.kxd__side--image .kxd__scene img { position: static; width: 100%; height: auto; object-fit: initial; animation: none; }
+.kxd__side--image .kxd__scene .kxd__part { position: absolute; height: auto; animation-duration: 4s; animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-delay: var(--kxd-delay, 0s); }
+/* Fireworks: bursting again and again, glowing at their peak. */
+.kxd__side--image .kxd__scene .kxd__part--pulse { animation-name: kxd-pulse; animation-duration: 2.6s; }
+@keyframes kxd-pulse {
+    0%, 100% { transform: scale(.96); filter: brightness(1); }
+    50% { transform: scale(1.05); filter: brightness(1.3) drop-shadow(0 0 14px rgb(255 210 90 / .75)); }
+}
+/* Baubles and stars on their threads. */
+.kxd__side--image .kxd__scene .kxd__part--swing { animation-name: kxd-part-swing; }
+@keyframes kxd-part-swing { 0%, 100% { transform: rotate(4.5deg); } 50% { transform: rotate(-4.5deg); } }
+/* Two glasses clinking every few seconds, each leaning to the other. */
+.kxd__side--image .kxd__scene .kxd__part--clink-left { animation-name: kxd-clink-left; animation-duration: 3.4s; animation-delay: 0s; }
+.kxd__side--image .kxd__scene .kxd__part--clink-right { animation-name: kxd-clink-right; animation-duration: 3.4s; animation-delay: 0s; }
+@keyframes kxd-clink-left { 0%, 55%, 100% { transform: rotate(0); } 68% { transform: rotate(5deg); } 76% { transform: rotate(1deg); } 84% { transform: rotate(4deg); } }
+@keyframes kxd-clink-right { 0%, 55%, 100% { transform: rotate(0); } 68% { transform: rotate(-5deg); } 76% { transform: rotate(-1deg); } 84% { transform: rotate(-4deg); } }
+@media (prefers-reduced-motion: reduce) { .kxd__scene, .kxd__side--image .kxd__scene .kxd__part { animation: none; } }
+/* More ways for an element of an illustration to move. */
+/* Balloons, a chick, an apple: floating up and down. */
+.kxd__side--image .kxd__scene .kxd__part--float { animation-name: kxd-float; animation-duration: 3.6s; }
+@keyframes kxd-float { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-9px) rotate(1.5deg); } }
+/* Lanterns, a crescent, a banner: glowing brighter and softer. */
+.kxd__side--image .kxd__scene .kxd__part--glow { animation-name: kxd-glow; animation-duration: 2.8s; }
+@keyframes kxd-glow {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.22) drop-shadow(0 0 12px rgb(255 214 110 / .7)); }
+}
+/* Hearts: beating. */
+.kxd__side--image .kxd__scene .kxd__part--beat { animation-name: kxd-beat; animation-duration: 1.6s; }
+@keyframes kxd-beat { 0%, 100% { transform: scale(1); } 14% { transform: scale(1.12); } 28% { transform: scale(1); } 42% { transform: scale(1.08); } }
+/* A flag in the wind. */
+.kxd__side--image .kxd__scene .kxd__part--wave { animation-name: kxd-wave; animation-duration: 2.4s; }
+@keyframes kxd-wave { 0%, 100% { transform: skewY(0) scaleX(1); } 50% { transform: skewY(-3deg) scaleX(.97); } }
+/* A slate, a globe, pencils: rocking gently. */
+.kxd__side--image .kxd__scene .kxd__part--tilt { animation-name: kxd-tilt; animation-duration: 4.4s; }
+@keyframes kxd-tilt { 0%, 100% { transform: rotate(1.6deg); } 50% { transform: rotate(-1.6deg); } }
+@media (prefers-reduced-motion: reduce) { .kxd__side--image .kxd__scene .kxd__part { animation: none !important; } }
+/* ---------- Decorations without slowing the site down ----------
+   Only transform and opacity are animated, each moving thing on its own layer (will-change): the graphics card moves
+   it without the page being painted again. Filters (glow, shadows) never move. */
+.kxd__hanging { position: relative; width: 100%; aspect-ratio: 240 / 640; max-height: 72vh; }
+.kxd__hanging-still { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kxd__piece { position: absolute; display: block; will-change: transform, opacity; }
+.kxd__swing { display: flex; flex-direction: column; align-items: center; transform-origin: 50% 0; animation: kxd-swing 5s ease-in-out infinite; animation-delay: var(--kxd-delay, 0s); }
+.kxd__swing::before { content: ""; flex: 1; width: 1.5px; background: var(--kxd-thread, #c69e3e); }
+.kxd__swing svg { flex: none; width: 100%; aspect-ratio: 60 / 70; height: auto; }
+.kxd__twinkle { height: auto; aspect-ratio: 1; }
+.kxd__drop, .kxd__scene, .kxd__particle, .kxd__side--image .kxd__scene .kxd__part, .kova-logo-accessory { will-change: transform, opacity; }
+.kxd__particle { filter: none; }
+.kova-logo-accessory { filter: none; }
+.kova-logo-accessory__led { animation: none; }
+/* Glow and burst by size and light only (no filter at each frame). */
+.kxd__side--image .kxd__scene .kxd__part--pulse { animation-name: kxd-pulse-light; }
+@keyframes kxd-pulse-light { 0%, 100% { transform: scale(.96); opacity: .9; } 50% { transform: scale(1.05); opacity: 1; } }
+.kxd__side--image .kxd__scene .kxd__part--glow { animation-name: kxd-glow-light; }
+@keyframes kxd-glow-light { 0%, 100% { opacity: .82; transform: scale(1); } 50% { opacity: 1; transform: scale(1.025); } }
+@media (prefers-reduced-motion: reduce) { .kxd__swing, .kxd__twinkle, .kxd__piece { animation: none !important; } }

@@ -6,15 +6,22 @@ use App\Enums\DeliveryMode;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Enums\Permission;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Models\Courier;
 use App\Models\Order;
+use App\Models\User;
+use App\Services\Delivery\DeliveryDispatcher;
+use App\Services\Delivery\DispatchException;
 use App\Services\Finance\FinancePeriod;
+use App\Services\Orders\OrderStatusException;
+use App\Services\Orders\OrderStatusManager;
 use App\Support\Money;
 use Filament\Actions\BulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\Summarizers\Summarizer;
@@ -35,7 +42,8 @@ class OrdersTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->defaultSort('created_at', 'desc')
+            // Newest first; orders of the same second keep the order they were placed in.
+            ->defaultSort(fn (Builder $query) => $query->orderByDesc('created_at')->orderByDesc('id'))
             ->columns([
                 TextColumn::make('number')->label('Commande')->searchable()->weight('bold'),
                 TextColumn::make('created_at')->label('Date')->dateTime('d/m/Y H:i')->sortable(),
@@ -133,6 +141,8 @@ class OrdersTable
                 ViewAction::make()->label('Ouvrir'),
             ])
             ->toolbarActions([
+                self::processSelected(),
+                self::assignSelected(),
                 self::deleteSelected(),
                 self::restoreSelected(),
             ])
@@ -143,6 +153,174 @@ class OrdersTable
                 default => null,
             })
             ->emptyStateHeading('Aucune commande');
+    }
+
+    /**
+     * "Traiter la sélection": every selected order moves on to its next step, or step by step up to the status
+     * chosen (stock, payment on delivery and customer messages as for one order). An order that cannot get there
+     * (cancelled, delivered, waiting for its online payment...) stays as it is and is counted apart.
+     */
+    private static function processSelected(): BulkAction
+    {
+        return BulkAction::make('processSelected')
+            ->label('Traiter la sélection')
+            ->icon('heroicon-o-check-circle')
+            ->color('primary')
+            ->visible(fn () => auth()->user()->can(Permission::ManageOrders->value))
+            ->modalHeading('Traiter les commandes sélectionnées')
+            ->modalSubmitActionLabel('Traiter')
+            ->schema([
+                Select::make('target')
+                    ->label('Passer les commandes à')
+                    ->options([
+                        'next' => 'L’étape suivante de chaque commande',
+                        OrderStatus::Confirmed->value => 'Confirmée',
+                        OrderStatus::Preparing->value => 'En préparation',
+                        OrderStatus::OutForDelivery->value => 'En livraison (ou expédiée pour l’intérieur)',
+                        OrderStatus::Delivered->value => 'Livrée',
+                    ])
+                    ->default('next')
+                    ->selectablePlaceholder(false)
+                    ->helperText('Chaque commande passe par toutes les étapes jusqu’au statut choisi ; le client est prévenu comme pour une commande traitée seule.')
+                    ->required(),
+            ])
+            ->action(function (Collection $records, array $data): void {
+                $statuses = app(OrderStatusManager::class);
+                $user = auth()->user();
+                $target = $data['target'] === 'next' ? null : OrderStatus::from($data['target']);
+                $moved = 0;
+                $skipped = [];
+
+                foreach ($records->sortBy('created_at') as $order) {
+                    try {
+                        $steps = self::process($order, $target, $statuses, $user);
+                    } catch (OrderStatusException $exception) {
+                        $skipped[] = $order->number.' : '.$exception->getMessage();
+
+                        continue;
+                    }
+
+                    $steps > 0 ? $moved++ : $skipped[] = $order->number.' : déjà traitée ou rien à faire';
+                }
+
+                $notification = Notification::make()->title($moved.' commande(s) traitée(s)');
+                $skipped === []
+                    ? $notification->success()
+                    : $notification->warning()->body(count($skipped).' laissée(s) en l’état — '.implode(' ; ', array_slice($skipped, 0, 5)).(count($skipped) > 5 ? '…' : ''));
+                $notification->send();
+            })
+            ->deselectRecordsAfterCompletion();
+    }
+
+    /**
+     * "Confier à un livreur": the selected orders go to one courier, each with its message as when given one by one.
+     * An order the courier cannot take (shipped to the interior, delivered, cancelled, already his) is left aside and
+     * named in the summary.
+     */
+    private static function assignSelected(): BulkAction
+    {
+        return BulkAction::make('assignSelected')
+            ->label('Confier à un livreur')
+            ->icon('heroicon-o-truck')
+            ->color('gray')
+            ->visible(fn () => auth()->user()->can(Permission::ManageOrders->value))
+            ->modalHeading('Confier les commandes sélectionnées à un livreur')
+            ->modalDescription('Le livreur reçoit chaque commande dans son espace, avec un message. Une commande déjà confiée à un autre livreur lui est retirée.')
+            ->modalSubmitActionLabel('Confier')
+            ->schema([
+                Select::make('courier_id')
+                    ->label('Livreur')
+                    ->helperText('Les livreurs disponibles, les moins chargés en premier.')
+                    ->options(fn () => app(DeliveryDispatcher::class)->bulkCourierOptions())
+                    ->searchable()
+                    ->required(),
+                Toggle::make('confirm_received')
+                    ->label('Confirmer d’abord les commandes reçues')
+                    ->helperText('Une commande doit être confirmée avant de partir avec un livreur. Décoché, les commandes encore « Reçue » sont laissées de côté.')
+                    ->default(true),
+            ])
+            ->action(function (Collection $records, array $data): void {
+                $dispatcher = app(DeliveryDispatcher::class);
+                $statuses = app(OrderStatusManager::class);
+                $courier = Courier::with('user')->findOrFail($data['courier_id']);
+                $given = 0;
+                $skipped = [];
+
+                foreach ($records->sortBy('created_at') as $order) {
+                    if ($order->courier_id === $courier->id) {
+                        $skipped[] = $order->number.' : déjà à ce livreur';
+
+                        continue;
+                    }
+
+                    if ($order->status === OrderStatus::Received) {
+                        if (! ($data['confirm_received'] ?? false)) {
+                            $skipped[] = $order->number.' : pas encore confirmée';
+
+                            continue;
+                        }
+
+                        try {
+                            $order = $statuses->move($order, OrderStatus::Confirmed, auth()->user());
+                        } catch (OrderStatusException $exception) {
+                            $skipped[] = $order->number.' : '.$exception->getMessage();
+
+                            continue;
+                        }
+                    }
+
+                    try {
+                        $dispatcher->assign($order, $courier, auth()->user());
+                        $given++;
+                    } catch (DispatchException $exception) {
+                        $skipped[] = $order->number.' : '.$exception->getMessage();
+                    }
+                }
+
+                $notification = Notification::make()->title("{$given} commande(s) confiée(s) à {$courier->name()}");
+                $skipped === []
+                    ? $notification->success()
+                    : $notification->warning()->body(count($skipped).' laissée(s) de côté — '.implode(' ; ', array_slice($skipped, 0, 5)).(count($skipped) > 5 ? '…' : ''));
+                $notification->send();
+            })
+            ->deselectRecordsAfterCompletion();
+    }
+
+    /**
+     * Moves one order forward, one step at a time, up to the target (the next step only without target).
+     * Returns the number of steps taken.
+     *
+     * @throws OrderStatusException
+     */
+    public static function process(Order $order, ?OrderStatus $target, OrderStatusManager $statuses, User $user): int
+    {
+        $steps = 0;
+
+        // Rank of a status in the order's flow; shipped (interior) and out for delivery (Abidjan) are the same stage.
+        $rank = function (Order $order, OrderStatus $status): int {
+            $flow = array_map(fn (OrderStatus $step) => $step === OrderStatus::Shipped ? OrderStatus::OutForDelivery : $step, $order->delivery_mode->flow());
+            $index = array_search($status === OrderStatus::Shipped ? OrderStatus::OutForDelivery : $status, $flow, true);
+
+            return $index === false ? PHP_INT_MAX : $index;
+        };
+        $reached = fn (Order $order) => $order->status === OrderStatus::Cancelled || $rank($order, $order->status) >= $rank($order, $target);
+
+        while ($steps < 6 && ($target === null ? $steps === 0 : ! $reached($order))) {
+            $next = collect($statuses->availableSteps($order, $user))->first(fn (OrderStatus $status) => $status !== OrderStatus::Cancelled);
+
+            if ($next === null) {
+                if ($steps === 0 && $order->nextStatuses() !== []) {
+                    throw new OrderStatusException('étape suivante non permise pour le moment');
+                }
+
+                break;
+            }
+
+            $order = $statuses->move($order, $next, $user);
+            $steps++;
+        }
+
+        return $steps;
     }
 
     /**

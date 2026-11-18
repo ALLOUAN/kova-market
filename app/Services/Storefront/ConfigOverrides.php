@@ -23,6 +23,7 @@ class ConfigOverrides
         'identity.keywords' => 'storefront.keywords',
         'footer.banner' => 'storefront.footer_banner',
         'product_card.shipping_delay' => 'storefront.shipping.delay',
+        'payment.online_perks_badge' => 'storefront.online_payment_perks.badge',
     ];
 
     /** Setting key => config key, a JSON list of words or sentences. */
@@ -73,6 +74,11 @@ class ConfigOverrides
         // Home page guarantees: a saved list, even empty (the banner is then hidden), replaces the defaults.
         if (is_array($guarantees = self::decode($values['home.guarantees'] ?? null))) {
             config(['storefront.guarantees' => array_values($guarantees)]);
+        }
+
+        // Checkout "Payez en ligne" reasons: a saved list, even empty (the band is then hidden), replaces the defaults.
+        if (is_array($perks = self::decode($values['payment.online_perks'] ?? null))) {
+            config(['storefront.online_payment_perks.items' => array_values($perks)]);
         }
 
         // Newsletter: the two sign-up places switched on or off, then their texts.

@@ -2,9 +2,11 @@
 
 namespace App\Filament\Resources\Customers\Tables;
 
+use App\Filament\Support\CsvExport;
 use App\Models\Customer;
 use App\Support\Money;
 use App\Support\PhoneNumber;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
@@ -81,6 +83,33 @@ class CustomersTable
             ])
             ->recordActions([
                 ViewAction::make(),
+            ])
+            // Selection boxes: the chosen customers to a spreadsheet, or to a Meta advertising audience.
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    CsvExport::bulkAction(
+                        'exportSelected',
+                        'Exporter la sélection (CSV)',
+                        'clients',
+                        ['Client', 'Téléphone', 'E-mail', 'Type', 'Commandes', 'Total dépensé (FCFA)', 'Dernière commande', 'Client depuis'],
+                        fn (Customer $customer) => [
+                            $customer->name,
+                            $customer->phone ? PhoneNumber::format($customer->phone) : '',
+                            $customer->email,
+                            $customer->isGuest() ? 'Invité' : 'Compte',
+                            $customer->orders_count,
+                            $customer->total_spent,
+                            $customer->last_order_at?->format('d/m/Y'),
+                            $customer->created_at?->format('d/m/Y'),
+                        ],
+                    ),
+                    CsvExport::metaAudienceAction('audience-clients', fn (Customer $customer) => [
+                        'name' => $customer->name,
+                        'phone' => $customer->phone,
+                        'email' => $customer->email,
+                        'city' => 'abidjan',
+                    ]),
+                ])->label('Actions sur la sélection')->button(),
             ]);
     }
 }

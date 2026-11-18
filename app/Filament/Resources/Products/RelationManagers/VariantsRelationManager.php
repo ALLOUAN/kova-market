@@ -7,8 +7,10 @@ use App\Enums\StockMovementReason;
 use App\Filament\Support\QuantityInput;
 use App\Models\AttributeValue;
 use App\Models\Product;
+use App\Models\ProductAttribute;
 use App\Models\ProductVariant;
 use App\Services\Catalog\StockManager;
+use App\Services\Catalog\VariantGenerator;
 use App\Support\Money;
 use App\Support\SaleQuantity;
 use Closure;
@@ -17,10 +19,14 @@ use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -53,6 +59,13 @@ class VariantsRelationManager extends RelationManager
                     ->getOptionLabelFromRecordUsing(fn (AttributeValue $record) => $record->label())
                     ->multiple()
                     ->preload()
+                    // A value missing from the list is created here, with its option if new ("Modèle : Col V").
+                    ->createOptionForm([
+                        TextInput::make('option')->label('Nom de l’option')->placeholder('Taille, Couleur, Modèle…')->datalist(fn () => ProductAttribute::query()->orderBy('position')->pluck('name')->all())->required()->maxLength(60),
+                        TextInput::make('value')->label('Valeur')->required()->maxLength(100),
+                    ])
+                    ->createOptionUsing(fn (array $data): int => app(VariantGenerator::class)->value(trim($data['option']), trim($data['value']))->getKey())
+                    ->createOptionModalHeading('Nouvelle valeur d’option')
                     ->rule(fn (?ProductVariant $record): Closure => $this->uniqueCombinationRule($record))
                     ->columnSpanFull(),
                 TextInput::make('sku')
@@ -62,6 +75,10 @@ class VariantsRelationManager extends RelationManager
                     ->alphaDash()
                     ->unique(ignoreRecord: true)
                     ->default(fn () => $this->nextSku()),
+                TextInput::make('barcode')
+                    ->label('Codes-barres')
+                    ->placeholder('ISBN, UPC, code GTIN, etc.')
+                    ->maxLength(64),
                 QuantityInput::make('low_stock_threshold', 'Seuil d’alerte de stock', fn () => $this->unit())
                     ->helperText(fn () => 'Vide : '.$this->rules()->format(config('storefront.product_card.limited_stock_threshold') * $this->unit()->factor()).' (réglage général).'),
                 TextInput::make('price')
@@ -116,7 +133,7 @@ class VariantsRelationManager extends RelationManager
                     }),
                 TextColumn::make('stock')
                     ->label('Stock')
-                    ->formatStateUsing(fn (int $state) => $this->rules()->format($state))
+                    ->formatStateUsing(fn (int $state) => $this->getOwnerRecord()->track_stock === false ? 'Non suivi' : $this->rules()->format($state))
                     ->badge()
                     ->color(fn (ProductVariant $record) => match (true) {
                         $record->stock === 0 => 'danger',
@@ -126,6 +143,7 @@ class VariantsRelationManager extends RelationManager
                 IconColumn::make('is_default')->label('Par défaut')->boolean(),
             ])
             ->headerActions([
+                $this->optionsAction(),
                 CreateAction::make()
                     ->label('Ajouter une variante')
                     ->using(fn (array $data): Model => app(StockManager::class)->createVariant(
@@ -139,6 +157,7 @@ class VariantsRelationManager extends RelationManager
                 Action::make('adjustStock')
                     ->label('Ajuster le stock')
                     ->icon('heroicon-o-arrows-up-down')
+                    ->hidden(fn () => $this->getOwnerRecord()->track_stock === false)
                     ->modalHeading(fn (ProductVariant $record) => "Stock de {$record->sku}")
                     ->modalDescription(fn (ProductVariant $record) => 'Stock actuel : '.$this->rules()->format($record->stock).'. Indiquez la quantité réellement disponible.')
                     ->schema([
@@ -175,6 +194,85 @@ class VariantsRelationManager extends RelationManager
                     ->hidden(fn (ProductVariant $record) => $record->is_default
                         || $record->stockMovements()->where('reason', '!=', StockMovementReason::Initial)->exists()),
             ]);
+    }
+
+    /**
+     * "Ajouter des options": free options as on Shopify (option name, then its values), any name and any value; the
+     * variants of every combination are created at once (App\Services\Catalog\VariantGenerator).
+     */
+    private function optionsAction(): Action
+    {
+        $existingNames = fn () => ProductAttribute::query()->orderBy('position')->pluck('name')->all();
+
+        return Action::make('options')
+            ->label('Ajouter des options')
+            ->icon('heroicon-o-plus-circle')
+            ->color('primary')
+            ->hidden(fn () => (bool) $this->getOwnerRecord()->is_bundle)
+            ->modalHeading('Options du produit')
+            ->modalDescription('Ajoutez les options comme la taille, la couleur ou le modèle, avec les valeurs que vous voulez. Une variante est créée pour chaque combinaison (2 tailles × 2 modèles = 4 variantes) ; vous réglez ensuite le prix et le stock de chacune.')
+            ->modalSubmitActionLabel('Créer les variantes')
+            ->modalWidth('3xl')
+            ->fillForm(fn () => [
+                'options' => [['name' => null, 'values' => []]],
+                'price' => $this->getOwnerRecord()->defaultVariant?->price ?? $this->getOwnerRecord()->price,
+                'replace_single' => true,
+            ])
+            ->schema([
+                Repeater::make('options')
+                    ->hiddenLabel()
+                    ->schema([
+                        TextInput::make('name')
+                            ->label('Nom de l’option')
+                            ->placeholder('Taille, Couleur, Modèle…')
+                            ->datalist($existingNames)
+                            ->live(onBlur: true)
+                            ->required()
+                            ->maxLength(60),
+                        TagsInput::make('values')
+                            ->label('Valeurs de l’option')
+                            ->placeholder('Tapez une valeur puis Entrée')
+                            ->suggestions(fn (Get $get) => AttributeValue::query()
+                                ->whereHas('attribute', fn (Builder $query) => $query->whereRaw('LOWER(name) = ?', [mb_strtolower((string) $get('name'))]))
+                                ->orderBy('position')
+                                ->pluck('value')
+                                ->all())
+                            ->splitKeys(['Tab', ','])
+                            ->required(),
+                    ])
+                    ->columns(1)
+                    ->minItems(1)
+                    ->maxItems(3)
+                    ->reorderable(false)
+                    ->addActionLabel('Ajouter une autre option'),
+                TextInput::make('price')
+                    ->label(fn () => 'Prix de chaque nouvelle variante'.$this->rules()->priceSuffix())
+                    ->integer()
+                    ->minValue(0)
+                    ->suffix('FCFA')
+                    ->required(),
+                QuantityInput::make('opening_stock', 'Stock initial de chaque nouvelle variante', fn () => $this->unit())
+                    ->default(0)
+                    ->hidden(fn () => $this->getOwnerRecord()->track_stock === false),
+                Toggle::make('replace_single')
+                    ->label('Remplacer la variante unique actuelle (sans option)')
+                    ->helperText('Seulement si elle n’a jamais été commandée.')
+                    ->visible(fn () => $this->getOwnerRecord()->variants()->count() === 1 && $this->getOwnerRecord()->variants()->first()?->attributeValues()->doesntExist()),
+            ])
+            ->action(function (array $data): void {
+                $count = app(VariantGenerator::class)->generate(
+                    $this->getOwnerRecord(),
+                    array_values($data['options'] ?? []),
+                    (int) $data['price'],
+                    (int) ($data['opening_stock'] ?? 0),
+                    (bool) ($data['replace_single'] ?? false),
+                    auth()->user(),
+                );
+
+                $count > 0
+                    ? Notification::make()->title("{$count} variante(s) créée(s)")->body('Réglez maintenant le prix et le stock de chacune si besoin.')->success()->send()
+                    : Notification::make()->title('Aucune nouvelle variante')->body('Ces combinaisons existent déjà pour ce produit.')->warning()->send();
+            });
     }
 
     /**

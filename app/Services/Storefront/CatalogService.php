@@ -60,7 +60,7 @@ class CatalogService
      */
     public function brands(): EloquentCollection
     {
-        return once(fn () => Brand::ordered()
+        return once(fn () => Brand::ordered()->visible()
             ->withCount(['products' => fn ($query) => $query->active()])
             ->get());
     }

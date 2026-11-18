@@ -36,8 +36,8 @@ class OrderProtectionTest extends TestCase
         $this->get('/produit/ipad')->assertOk()
             ->assertSeeText('Paiement en ligne sécurisé')
             ->assertSeeText('7 jours pour changer d’avis')
-            ->assertSeeText('Discuter avec nous')
-            ->assertSee('https://wa.me/2250506070809', false);
+            // WhatsApp is the page's floating button, not a button of this block.
+            ->assertDontSeeText('Discuter avec nous');
     }
 
     public function test_the_cart_states_the_same_guarantees_without_a_product_s_return_window(): void
@@ -51,6 +51,6 @@ class OrderProtectionTest extends TestCase
             ->assertSeeText('Commande protégée')
             ->assertSeeText('Paiement à la livraison')
             ->assertDontSeeText('jours pour changer d’avis')
-            ->assertSee('https://wa.me/2250506070809?text='.rawurlencode('Bonjour, j’ai une question sur ma commande.'), false);
+            ->assertDontSeeText('Discuter avec nous');
     }
 }

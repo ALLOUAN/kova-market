@@ -59,7 +59,10 @@
                 @endif
                 @break
             @case('closing')
-                @if ($banners['closing'])
+                {{-- Offers and bundles of the back-office in a carousel, the closing banner as its last slide. --}}
+                @if ($offerSlides !== [])
+                    @include('pages.home.offers-carousel')
+                @elseif ($banners['closing'])
                     @include('pages.home.closing-banner')
                 @endif
                 @break

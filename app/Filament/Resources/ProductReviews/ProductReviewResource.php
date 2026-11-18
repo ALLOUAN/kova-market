@@ -28,7 +28,7 @@ class ProductReviewResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Catalogue';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 7;
 
     protected static ?string $modelLabel = 'avis client';
 

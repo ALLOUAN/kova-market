@@ -16,7 +16,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * The stock column is not fillable: it only changes through App\Services\Catalog\StockManager,
  * which records a stock movement every time.
  */
-#[Fillable(['product_id', 'sku', 'price', 'compare_at_price', 'sale_starts_at', 'sale_ends_at', 'low_stock_threshold', 'is_default', 'position'])]
+#[Fillable(['product_id', 'sku', 'barcode', 'price', 'compare_at_price', 'sale_starts_at', 'sale_ends_at', 'low_stock_threshold', 'is_default', 'position'])]
 class ProductVariant extends Model
 {
     use LogsActivity;

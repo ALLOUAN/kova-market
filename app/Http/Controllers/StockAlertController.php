@@ -31,7 +31,7 @@ class StockAlertController extends Controller
         $product = Product::with('variants')->findOrFail($data['product_id']);
         $variant = isset($data['variant_id']) ? $product->variants->firstWhere('id', (int) $data['variant_id']) : null;
 
-        abort_unless($product->is_active && (! isset($data['variant_id']) || $variant), 404);
+        abort_unless($product->isOnSite() && (! isset($data['variant_id']) || $variant), 404);
 
         [$phone, $email] = $this->contact($data['contact']);
 

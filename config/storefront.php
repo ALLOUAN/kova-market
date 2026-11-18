@@ -176,4 +176,18 @@ return [
         ['icon' => 'headset', 'title' => 'Service client', 'text' => 'Du lundi au samedi'],
     ],
 
+    /*
+    | Checkout: the animated "Payez en ligne" band under the payment methods, its badge then the reasons shown one
+    | after the other (Font Awesome icon names). Set in Paramètres › Livraison et paiement; an empty list hides it.
+    */
+    'online_payment_perks' => [
+        'badge' => 'Payez en ligne',
+        'items' => [
+            ['icon' => 'circle-check', 'text' => 'Commande confirmée dès votre paiement'],
+            ['icon' => 'coins', 'text' => 'Aucune monnaie à préparer pour le livreur'],
+            ['icon' => 'box-open', 'text' => 'Colis remis en un instant, sans encaissement'],
+            ['icon' => 'shield-halved', 'text' => '100 % sécurisé : vos codes ne passent jamais par notre site'],
+        ],
+    ],
+
 ];

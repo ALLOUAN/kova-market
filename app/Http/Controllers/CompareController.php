@@ -29,7 +29,7 @@ class CompareController extends Controller
 
     public function toggle(Request $request, Product $product): JsonResponse|RedirectResponse
     {
-        abort_unless($product->is_active, 404);
+        abort_unless($product->isOnSite(), 404);
 
         $added = $this->comparison->toggle($product);
 

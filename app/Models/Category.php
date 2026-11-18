@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Route;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
-#[Fillable(['parent_id', 'name', 'slug', 'icon', 'tagline', 'badge_label', 'badge_variant', 'image', 'promo', 'is_featured', 'position', 'meta_title', 'meta_description'])]
+#[Fillable(['parent_id', 'name', 'slug', 'icon', 'tagline', 'badge_label', 'badge_variant', 'image', 'promo', 'is_featured', 'is_visible', 'position', 'meta_title', 'meta_description'])]
 class Category extends Model
 {
     /** @use HasFactory<CategoryFactory> */
@@ -47,6 +47,7 @@ class Category extends Model
         return [
             'promo' => 'array',
             'is_featured' => 'boolean',
+            'is_visible' => 'boolean',
         ];
     }
 
@@ -122,5 +123,23 @@ class Category extends Model
     protected function featured(Builder $query): Builder
     {
         return $query->where('is_featured', true);
+    }
+
+    /**
+     * Shown on the site (not taken off with "Masquer du site").
+     */
+    #[Scope]
+    protected function visible(Builder $query): Builder
+    {
+        return $query->where('is_visible', true);
+    }
+
+    /**
+     * Shows or hides the category with all its sub-categories: a hidden category takes its products off the site
+     * (App\Models\Product::active()).
+     */
+    public function setVisibility(bool $visible): void
+    {
+        static::query()->whereKey($this->descendantIds())->update(['is_visible' => $visible, 'updated_at' => now()]);
     }
 }

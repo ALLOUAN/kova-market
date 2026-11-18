@@ -29,7 +29,7 @@ class WishlistController extends Controller
 
     public function toggle(Request $request, Product $product, Analytics $analytics): JsonResponse|RedirectResponse
     {
-        abort_unless($product->is_active, 404);
+        abort_unless($product->isOnSite(), 404);
 
         $added = $this->wishlist->toggle($product);
         $message = $added ? "« {$product->name} » est dans vos favoris." : "« {$product->name} » est retiré de vos favoris.";

@@ -26,7 +26,7 @@ use Spatie\Activitylog\Support\LogOptions;
     'category_id', 'brand_id', 'name', 'slug', 'description', 'meta_title', 'meta_description', 'price', 'price_max', 'compare_at_price', 'stock', 'sold_count',
     'rating', 'reviews_count', 'watchers_count', 'free_shipping', 'return_days', 'image', 'hover_image', 'hover_video',
     'badges', 'colors', 'variants_count', 'specifications', 'sale_starts_at', 'sale_ends_at', 'is_active', 'is_bundle',
-    'sale_unit', 'unit_label', 'min_quantity', 'quantity_step', 'max_quantity',
+    'sale_unit', 'unit_label', 'min_quantity', 'quantity_step', 'max_quantity', 'track_stock',
 ])]
 class Product extends Model
 {
@@ -39,6 +39,11 @@ class Product extends Model
         static::updated(function (Product $product): void {
             if ($product->wasChanged('is_active') && ! $product->is_bundle) {
                 app(StockManager::class)->refreshPacksOf($product);
+            }
+
+            // "Suivre le stock" switched: the variants' stock is put aside or given back.
+            if ($product->wasChanged('track_stock')) {
+                app(StockManager::class)->applyTracking($product);
             }
         });
     }
@@ -91,6 +96,7 @@ class Product extends Model
             'sale_starts_at' => 'datetime',
             'sale_ends_at' => 'datetime',
             'is_active' => 'boolean',
+            'track_stock' => 'boolean',
             'is_bundle' => 'boolean',
             'sale_unit' => SaleUnit::class,
             'min_quantity' => 'integer',
@@ -191,7 +197,18 @@ class Product extends Model
     #[Scope]
     protected function active(Builder $query): Builder
     {
-        return $query->where('is_active', true);
+        // A category hidden from the site takes its products with it.
+        return $query->where($query->qualifyColumn('is_active'), true)
+            ->where(fn (Builder $query) => $query->whereNull($query->qualifyColumn('category_id'))
+                ->orWhereNotIn($query->qualifyColumn('category_id'), Category::query()->select('id')->where('is_visible', false)));
+    }
+
+    /**
+     * Sold on the site: switched on, and its category not hidden.
+     */
+    public function isOnSite(): bool
+    {
+        return (bool) $this->is_active && ($this->category_id === null || (bool) ($this->category?->is_visible ?? true));
     }
 
     /**

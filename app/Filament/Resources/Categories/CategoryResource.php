@@ -34,7 +34,7 @@ class CategoryResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Catalogue';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $modelLabel = 'catégorie';
 
@@ -63,8 +63,8 @@ class CategoryResource extends Resource
     }
 
     /**
-     * Three sidebar entries: "Catégories" (all of them), then "Catégories parentes" and "Sous-catégories", each with
-     * its list and its "Ajouter" form.
+     * "Catégories" then "Sous-catégories" at the top of the Catalogue menu, each with its list and its "Ajouter" form
+     * (the parent categories are reached from the "Catégories" page).
      */
     public static function getNavigationItems(): array
     {
@@ -73,24 +73,15 @@ class CategoryResource extends Resource
         return [
             ...array_map(
                 fn (NavigationItem $item) => $item->isActiveWhen(fn (): bool => original_request()->routeIs($pattern)
-                    && ! self::isScreen(ListParentCategories::class, CreateCategory::PARENT_CATEGORY)
                     && ! self::isScreen(ListSubCategories::class, CreateCategory::SUB_CATEGORY)),
                 parent::getNavigationItems(),
             ),
-            NavigationItem::make('Catégories parentes')
-                ->key(static::class.'.parents')
-                ->group(static::getNavigationGroup())
-                ->icon(Heroicon::OutlinedFolder)
-                ->badge((string) Category::whereNull('parent_id')->count(), color: 'gray')
-                ->sort(static::getNavigationSort())
-                ->url(static::getUrl('parents'))
-                ->isActiveWhen(fn (): bool => self::isScreen(ListParentCategories::class, CreateCategory::PARENT_CATEGORY)),
             NavigationItem::make('Sous-catégories')
                 ->key(static::class.'.sub')
                 ->group(static::getNavigationGroup())
                 ->icon(Heroicon::OutlinedSquares2x2)
                 ->badge((string) Category::whereNotNull('parent_id')->count(), color: 'gray')
-                ->sort(static::getNavigationSort())
+                ->sort(static::getNavigationSort() + 1)
                 ->url(static::getUrl('sub'))
                 ->isActiveWhen(fn (): bool => self::isScreen(ListSubCategories::class, CreateCategory::SUB_CATEGORY)),
         ];

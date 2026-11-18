@@ -90,6 +90,8 @@ class HomePageService
             'sections' => self::visibleSections(),
             'hero' => $this->hero(),
             'banners' => $this->banners(),
+            // "Offres et bundles" carousel, shown where the closing banner stands.
+            'offerSlides' => in_array('closing', self::visibleSections(), true) ? app(OfferSlides::class)->slides() : [],
             'categories' => $this->catalog->featuredCategories(),
             'dealsOfTheDay' => $collections->get(self::DEALS_OF_THE_DAY),
             'bestDeals' => $collections->get(self::BEST_DEALS),

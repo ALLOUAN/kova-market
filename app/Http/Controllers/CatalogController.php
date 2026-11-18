@@ -44,6 +44,8 @@ class CatalogController extends Controller
 
     public function category(Request $request, Category $category): View
     {
+        abort_unless($category->is_visible, 404);
+
         $category->load('parent.parent', 'children');
 
         return view('pages.catalog', [
@@ -73,6 +75,8 @@ class CatalogController extends Controller
 
     public function brand(Request $request, Brand $brand): View
     {
+        abort_unless($brand->is_visible, 404);
+
         return view('pages.catalog', [
             ...$this->listing->list($request, brand: $brand),
             'title' => $brand->name,

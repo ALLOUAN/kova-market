@@ -168,12 +168,12 @@ class CheckoutTest extends TestCase
         $this->get('/commande')->assertRedirect('/panier');
     }
 
-    public function test_order_numbers_follow_the_day_and_never_repeat(): void
+    public function test_order_numbers_give_the_rank_of_the_order_on_the_whole_site(): void
     {
         $numbers = app(OrderNumberGenerator::class);
 
         $this->assertSame(['KM-260927-0001', 'KM-260927-0002'], [$numbers->next(), $numbers->next()]);
-        $this->assertSame('KM-260928-0001', $numbers->next(now()->addDay()));
+        $this->assertSame('KM-260928-0003', $numbers->next(now()->addDay()));
     }
 
     /**

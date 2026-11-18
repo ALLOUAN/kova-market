@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\DB;
  */
 class StockManager
 {
+    /** Stock of a variant whose product is not tracked: more than any order can ask, so never sold out. */
+    public const UNTRACKED_STOCK = 1_000_000;
+
     /**
      * Adds (positive) or removes (negative) units.
      *
@@ -29,6 +32,11 @@ class StockManager
         // A pack has no stock of its own: its units are taken from, or given back to, its components (F-093).
         if ($variant->loadMissing('product')->product?->is_bundle) {
             return $this->adjustPack($variant, $quantity, $reason, $user, $note);
+        }
+
+        // Stock not tracked: sales and returns leave it as it is (unsaved movement, for the callers that read it).
+        if ($variant->product?->track_stock === false) {
+            return new StockMovement(['quantity' => $quantity, 'stock_after' => $variant->stock, 'reason' => $reason, 'note' => $note]);
         }
 
         return DB::transaction(function () use ($variant, $quantity, $reason, $user, $note): StockMovement {
@@ -163,11 +171,12 @@ class StockManager
      * Gives a product its default variant from the product's own prices and stock, with an "initial" movement.
      * The product row is left as it is (same rule as the data migration of existing products).
      */
-    public function createDefaultVariant(Product $product, ?string $sku = null, ?User $user = null): ProductVariant
+    public function createDefaultVariant(Product $product, ?string $sku = null, ?User $user = null, ?string $barcode = null): ProductVariant
     {
-        return DB::transaction(fn () => ProductVariant::withoutEvents(function () use ($product, $sku, $user): ProductVariant {
+        return DB::transaction(fn () => ProductVariant::withoutEvents(function () use ($product, $sku, $user, $barcode): ProductVariant {
             $variant = $product->variants()->create([
                 'sku' => $sku ?: self::defaultSku($product),
+                'barcode' => $barcode,
                 'price' => $product->price,
                 'compare_at_price' => $product->compare_at_price,
                 'sale_starts_at' => $product->sale_starts_at,
@@ -175,11 +184,13 @@ class StockManager
                 'is_default' => true,
             ]);
 
-            $variant->forceFill(['stock' => $product->stock])->save();
+            // No stock typed (product created without stock tracking): none counted.
+            $stock = (int) $product->stock;
+            $variant->forceFill(['stock' => $stock])->save();
 
             $variant->stockMovements()->create([
-                'quantity' => $product->stock,
-                'stock_after' => $product->stock,
+                'quantity' => $stock,
+                'stock_after' => $stock,
                 'reason' => StockMovementReason::Initial,
                 'user_id' => $user?->getKey(),
             ]);
@@ -203,11 +214,41 @@ class StockManager
         return DB::transaction(function () use ($product, $attributes, $openingStock, $user): ProductVariant {
             $variant = $product->variants()->create($attributes);
 
+            if ($product->track_stock === false) {
+                $variant->forceFill(['stock_before_untracked' => $openingStock, 'stock' => self::UNTRACKED_STOCK])->save();
+
+                return $variant;
+            }
+
             if ($openingStock > 0) {
                 $this->adjust($variant, $openingStock, StockMovementReason::Initial, $user);
             }
 
             return $variant;
+        });
+    }
+
+    /**
+     * Applies the product's "Suivre le stock" switch to its variants. Untracked, each variant gets a stock no order
+     * can reach (always on sale, never "épuisé") and its counted stock is kept aside; tracked again, the counted
+     * stock comes back as it was.
+     */
+    public function applyTracking(Product $product): void
+    {
+        if ($product->is_bundle) {
+            return;
+        }
+
+        DB::transaction(function () use ($product): void {
+            $product->variants()->lockForUpdate()->get()->each(function (ProductVariant $variant) use ($product): void {
+                if ($product->track_stock && $variant->stock_before_untracked !== null) {
+                    $variant->forceFill(['stock' => $variant->stock_before_untracked, 'stock_before_untracked' => null])->save();
+                } elseif (! $product->track_stock && $variant->stock_before_untracked === null) {
+                    $variant->forceFill(['stock_before_untracked' => $variant->stock, 'stock' => self::UNTRACKED_STOCK])->save();
+                }
+            });
+
+            $this->refreshPacksOf($product);
         });
     }
 }

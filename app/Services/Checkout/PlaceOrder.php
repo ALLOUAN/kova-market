@@ -19,6 +19,7 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Catalog\InsufficientStock;
+use App\Services\Catalog\QuantityOffers;
 use App\Services\Catalog\StockManager;
 use App\Services\Promotions\CouponException;
 use App\Services\Promotions\CouponValidator;
@@ -120,7 +121,8 @@ class PlaceOrder
             }
 
             $cart->items()->delete();
-            $cart->update(['coupon_id' => null]);
+            // Ordered: no longer an abandoned cart to remind.
+            $cart->update(['coupon_id' => null, 'checkout_started_at' => null, 'reminded_at' => null, 'reminders_count' => 0]);
 
             return $order;
         });
@@ -144,7 +146,7 @@ class PlaceOrder
         $product = $variant->product;
         $rules = $product->saleQuantity();
 
-        if (! $product->is_active) {
+        if (! $product->isOnSite()) {
             throw new CheckoutException("« {$product->name} » n’est plus en vente : retirez-le du panier pour commander.");
         }
 
@@ -167,12 +169,13 @@ class PlaceOrder
             'sku' => $variant->sku,
             'image' => $product->image,
             // Price per displayed unit (per kg, per litre…) and the quantity in base units, with the unit frozen:
-            // the total is computed here from the product's price, never taken from the browser.
-            'unit_price' => $variant->currentPrice(),
+            // the total is computed here from the product's price (lowered by its quantity offer), never taken from
+            // the browser.
+            'unit_price' => $unitPrice = app(QuantityOffers::class)->unitPrice($variant, $item->quantity),
             'quantity' => $item->quantity,
             'sale_unit' => $rules->unit,
             'unit_label' => $rules->localLabel,
-            'line_total' => $rules->lineTotal($variant->currentPrice(), $item->quantity),
+            'line_total' => $rules->lineTotal($unitPrice, $item->quantity),
         ];
     }
 

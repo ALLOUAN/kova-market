@@ -41,7 +41,7 @@ class SitemapGenerator
                 $this->url($xml, $category->url(), $category->updated_at);
             }
         });
-        Brand::query()->whereHas('products', fn ($query) => $query->active())->orderBy('id')
+        Brand::query()->visible()->whereHas('products', fn ($query) => $query->active())->orderBy('id')
             ->each(fn (Brand $brand) => $this->url($xml, $brand->url(), $brand->updated_at));
         Product::query()->active()->orderBy('id')->each(fn (Product $product) => $this->url($xml, $product->url(), $product->updated_at));
         Page::query()->published()->orderBy('id')->each(fn (Page $page) => $this->url($xml, route('pages.show', $page), $page->updated_at));

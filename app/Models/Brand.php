@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Route;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
-#[Fillable(['name', 'slug', 'logo', 'promo_label', 'position', 'meta_title', 'meta_description'])]
+#[Fillable(['name', 'slug', 'logo', 'promo_label', 'is_visible', 'position', 'meta_title', 'meta_description'])]
 class Brand extends Model
 {
     /** @use HasFactory<BrandFactory> */
@@ -42,5 +42,24 @@ class Brand extends Model
     protected function ordered(Builder $query): Builder
     {
         return $query->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * Shown on the site (not taken off with "Masquer du site").
+     */
+    #[Scope]
+    protected function visible(Builder $query): Builder
+    {
+        return $query->where('is_visible', true);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_visible' => 'boolean',
+        ];
     }
 }

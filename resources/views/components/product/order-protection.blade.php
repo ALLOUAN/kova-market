@@ -3,15 +3,12 @@
 {{--
     "Commande protégée" on the product page and the cart: what the store actually guarantees, nothing more. Secure
     online payment (only while CinetPay is set up), payment on delivery, the product's own return window when it has
-    one (product page), order tracking, and a WhatsApp conversation (about this product, or about the order to come
-    from the cart). The returns page gives the details. "kova-protection--wide" sets the guarantees side by side;
-    "idSuffix" keeps the title id unique when the block appears twice on a page.
+    one (product page) and order tracking; WhatsApp is the floating button of the page. The returns page gives the
+    details. "kova-protection--wide" sets the guarantees side by side; "idSuffix" keeps the title id unique when the
+    block appears twice on a page.
 --}}
 @php
     $onlinePayment = app(\App\Services\Payments\OnlinePayments::class)->isAvailable();
-    $whatsapp = app(\App\Services\Storefront\StoreSettings::class)->whatsappUrl(
-        $product ? 'Bonjour, j’ai une question sur « '.$product->name.' » : '.$product->url() : 'Bonjour, j’ai une question sur ma commande.',
-    );
     $titleId = 'kova-protection-title-'.($idSuffix ?? $product?->id ?? 'cart');
 @endphp
 <section {{ $attributes->class('kova-protection') }} aria-labelledby="{{ $titleId }}">
@@ -67,12 +64,6 @@
             </div>
         </li>
     </ul>
-
-    @if ($whatsapp)
-        <a class="kova-protection__chat" href="{{ $whatsapp }}" target="_blank" rel="noopener">
-            <i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Discuter avec nous
-        </a>
-    @endif
 
     <p class="kova-protection__note"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Valable pour les commandes passées sur la boutique {{ config('storefront.name') }}, payées en ligne ou à la livraison.</p>
 </section>

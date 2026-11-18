@@ -15,6 +15,7 @@ use App\Filament\Resources\Collections\Pages\EditCollection;
 use App\Filament\Resources\Collections\RelationManagers\ProductsRelationManager;
 use App\Filament\Resources\Products\Pages\CreateProduct;
 use App\Filament\Resources\Products\Pages\EditProduct;
+use App\Filament\Resources\Products\Pages\ListProducts;
 use App\Filament\Resources\Products\RelationManagers\VariantsRelationManager;
 use App\Models\AttributeValue;
 use App\Models\Category;
@@ -50,6 +51,15 @@ class CatalogManagementTest extends TestCase
         $this->manager = User::factory()->staff(Role::Manager)->create();
         $this->actingAs($this->manager);
         Storage::fake('storefront');
+    }
+
+    public function test_the_latest_products_added_come_first_even_after_an_older_one_is_edited(): void
+    {
+        $older = Product::factory()->create(['name' => 'Ancien', 'created_at' => now()->subDays(3)]);
+        $newer = Product::factory()->create(['name' => 'Nouveau', 'created_at' => now()->subDay()]);
+        $older->update(['name' => 'Ancien modifié']);
+
+        Livewire::test(ListProducts::class)->assertCanSeeTableRecords([$newer, $older], inOrder: true);
     }
 
     public function test_a_manager_creates_a_product_priced_in_whole_fcfa(): void

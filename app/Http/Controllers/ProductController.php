@@ -23,7 +23,7 @@ class ProductController extends Controller
 
     public function show(Request $request, Product $product, Analytics $analytics, RecentlyViewed $recentlyViewed, ProductViewers $viewers): View
     {
-        abort_unless($product->is_active, 404);
+        abort_unless($product->isOnSite(), 404);
 
         $product->load(['category.parent.parent', 'brand', 'variants.attributeValues.attribute', 'bundleItems.variant.product', 'bundleItems.variant.attributeValues.attribute']);
         $analytics->viewItem($product);
@@ -44,7 +44,7 @@ class ProductController extends Controller
      */
     public function quickView(Product $product): Response
     {
-        abort_unless($product->is_active, 404);
+        abort_unless($product->isOnSite(), 404);
 
         $product->load(['brand', 'variants.attributeValues.attribute', 'bundleItems.variant.product', 'bundleItems.variant.attributeValues.attribute']);
 

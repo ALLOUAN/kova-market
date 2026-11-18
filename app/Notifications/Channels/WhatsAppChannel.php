@@ -2,6 +2,7 @@
 
 namespace App\Notifications\Channels;
 
+use App\Services\WhatsApp\WhatsAppException;
 use App\Services\WhatsApp\WhatsAppGateway;
 use Illuminate\Notifications\Notification;
 
@@ -21,6 +22,17 @@ class WhatsAppChannel
             return;
         }
 
-        $this->gateway->send($phone, $notification->toWhatsApp($notifiable));
+        try {
+            $this->gateway->send($phone, $notification->toWhatsApp($notifiable));
+        } catch (WhatsAppException $exception) {
+            // Queued, the refusal fails the job so that the queue tries again. Sent on the spot (queue "sync", as in
+            // local), there is no second try: the refusal is logged and the action that sent it (confirming an
+            // order...) goes on instead of ending in an error page.
+            if (config('queue.default') !== 'sync') {
+                throw $exception;
+            }
+
+            report($exception);
+        }
     }
 }

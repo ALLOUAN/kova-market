@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Orders\Schemas;
 
 use App\Models\Order;
 use App\Support\Money;
+use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -65,6 +66,7 @@ class OrderInfolist
                         RepeatableEntry::make('items')
                             ->hiddenLabel()
                             ->table([
+                                RepeatableEntry\TableColumn::make('Photo')->width('72px'),
                                 RepeatableEntry\TableColumn::make('Produit'),
                                 RepeatableEntry\TableColumn::make('Référence'),
                                 RepeatableEntry\TableColumn::make('Prix unitaire'),
@@ -72,6 +74,12 @@ class OrderInfolist
                                 RepeatableEntry\TableColumn::make('Total'),
                             ])
                             ->schema([
+                                // The photo kept with the line at order time, else the product's current one.
+                                ImageEntry::make('image')
+                                    ->state(fn ($record) => ($path = $record->image ?: $record->product?->image) ? asset($path) : null)
+                                    ->imageHeight(56)
+                                    ->square()
+                                    ->extraImgAttributes(['class' => 'kova-order-item-photo', 'loading' => 'lazy', 'alt' => '']),
                                 TextEntry::make('product_name')->belowContent(fn ($record) => collect([$record->variant_label, $record->contentsSummary(), $record->weighNote()])->filter()->join(' · ') ?: null),
                                 TextEntry::make('sku'),
                                 TextEntry::make('unit_price')->formatStateUsing(fn (int $state, $record) => Money::format($state).$record->saleQuantity()->priceSuffix()),

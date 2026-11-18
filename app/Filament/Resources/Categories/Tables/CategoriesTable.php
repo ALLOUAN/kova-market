@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Categories\Tables;
 
 use App\Filament\Resources\Categories\CategoryResource;
+use App\Filament\Support\VisibilityActions;
 use App\Models\Category;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -61,6 +62,7 @@ class CategoriesTable
                     ->alignCenter()
                     ->icon(fn (bool $state) => $state ? 'heroicon-s-star' : 'heroicon-o-minus')
                     ->color(fn (bool $state) => $state ? 'warning' : 'gray'),
+                VisibilityActions::column(),
                 TextColumn::make('position')
                     ->label('Ordre')
                     ->sortable(),
@@ -79,6 +81,19 @@ class CategoriesTable
                         false: fn (Builder $query) => $query->whereNotNull('parent_id'),
                     ),
                 TernaryFilter::make('is_featured')->label('À l’accueil'),
+                VisibilityActions::filter(),
+            ])
+            // Selection boxes: show, hide (with the sub-categories) or delete several categories at once.
+            ->toolbarActions([
+                VisibilityActions::group(
+                    'catégories',
+                    fn (Category $record) => match (true) {
+                        $record->products()->exists() => 'elle contient des produits',
+                        $record->children()->exists() => 'elle a des sous-catégories',
+                        default => null,
+                    },
+                    fn () => CategoryResource::canDeleteAny(),
+                ),
             ])
             ->recordActions([
                 Action::make('storefront')

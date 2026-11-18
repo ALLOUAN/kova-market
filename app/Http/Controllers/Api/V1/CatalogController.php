@@ -28,12 +28,12 @@ class CatalogController extends Controller
 
     public function categories(): AnonymousResourceCollection
     {
-        return CategoryResource::collection(Category::roots()->with('children.children')->get());
+        return CategoryResource::collection(Category::roots()->visible()->with(['children' => fn ($query) => $query->visible()->with(['children' => fn ($query) => $query->visible()])])->get());
     }
 
     public function brands(): AnonymousResourceCollection
     {
-        return BrandResource::collection(Brand::ordered()->get());
+        return BrandResource::collection(Brand::ordered()->visible()->get());
     }
 
     public function products(Request $request): AnonymousResourceCollection
@@ -53,7 +53,7 @@ class CatalogController extends Controller
 
     public function product(Product $product): ProductResource
     {
-        abort_unless($product->is_active, 404);
+        abort_unless($product->isOnSite(), 404);
 
         return ProductResource::make($product->load([
             'category', 'brand', 'variants.attributeValues.attribute',

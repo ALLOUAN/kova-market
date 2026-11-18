@@ -60,7 +60,12 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::delete('/panier/articles/{item}', [CartController::class, 'destroy'])->whereUlid('item')->name('cart.items.destroy');
     Route::post('/panier/commune', [CartController::class, 'commune'])->name('cart.commune');
     Route::delete('/panier/code-promo', [CartController::class, 'removeCoupon'])->name('cart.coupon.destroy');
+    // Contact typed on the order form, kept with the cart to remind an abandoned cart.
+    Route::post('/panier/contact', [CartController::class, 'contact'])->name('cart.contact');
 });
+
+// Link of the abandoned cart reminder (WhatsApp): opens that cart on the customer's phone.
+Route::get('/panier/reprendre/{token}', [CartController::class, 'resume'])->whereUuid('token')->middleware('throttle:30,1')->name('cart.resume');
 
 // Promo codes (F-042): tries are throttled harder against guessing.
 Route::post('/panier/code-promo', [CartController::class, 'applyCoupon'])->middleware('throttle:10,1')->name('cart.coupon.store');
@@ -95,11 +100,13 @@ Route::middleware('guest')->group(function () {
     Route::get('/mot-de-passe-oublie/code', [PasswordResetController::class, 'editWithCode'])->name('password.code');
     Route::post('/mot-de-passe-oublie/code', [PasswordResetController::class, 'updateWithCode'])->middleware('throttle:10,1')->name('password.code.update');
     Route::get('/reinitialiser-mot-de-passe/{token}', [PasswordResetController::class, 'editWithToken'])->name('password.reset');
-    Route::post('/reinitialiser-mot-de-passe', [PasswordResetController::class, 'updateWithToken'])->middleware('throttle:10,1')->name('password.reset.update');});
+    Route::post('/reinitialiser-mot-de-passe', [PasswordResetController::class, 'updateWithToken'])->middleware('throttle:10,1')->name('password.reset.update');
+});
 
 // Customer area (F-070 to F-075).
 Route::middleware('auth')->prefix('compte')->name('account.')->group(function () {
-    Route::get('/', [AccountController::class, 'show'])->name('show');    Route::get('/commandes', [AccountController::class, 'orders'])->name('orders');
+    Route::get('/', [AccountController::class, 'show'])->name('show');
+    Route::get('/commandes', [AccountController::class, 'orders'])->name('orders');
     Route::get('/suivi', [AccountController::class, 'tracking'])->name('tracking');
     Route::get('/favoris', [AccountController::class, 'wishlist'])->name('wishlist');
     Route::get('/commandes/{order:number}', [AccountController::class, 'order'])->name('orders.show');

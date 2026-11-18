@@ -79,7 +79,7 @@ class CartManager
     {
         $variant->loadMissing('product');
 
-        if (! $variant->product->is_active) {
+        if (! $variant->product->isOnSite()) {
             throw new CartException('Ce produit n’est plus en vente.');
         }
 
@@ -317,6 +317,33 @@ class CartManager
         if (! $cart->user_id) {
             $this->rememberInCookie($cart);
         }
+    }
+
+    /**
+     * A guest cart reopened from its reminder link: it becomes this visitor's cart again, for 30 more days.
+     */
+    public function resume(Cart $cart): void
+    {
+        $cart->update(['expires_at' => now()->addDays(Cart::LIFETIME_DAYS)]);
+        $this->rememberInCookie($cart);
+    }
+
+    /**
+     * Contact typed on the order form, kept with the visitor's cart (nothing is created for an empty cart).
+     */
+    public function rememberContact(?string $name, ?string $phone, ?string $email): void
+    {
+        $cart = $this->current();
+
+        if ($cart === null) {
+            return;
+        }
+
+        $cart->forceFill(array_filter([
+            'contact_name' => filled($name) ? mb_substr(trim($name), 0, 255) : null,
+            'contact_phone' => $phone,
+            'contact_email' => $email,
+        ]) + ['checkout_started_at' => $cart->checkout_started_at ?? now()])->save();
     }
 
     private function rememberInCookie(Cart $cart): void

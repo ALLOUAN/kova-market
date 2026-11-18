@@ -5,6 +5,7 @@ use App\Http\Middleware\CanonicalHost;
 use App\Http\Middleware\EnsureCourier;
 use App\Http\Middleware\MaintenanceMode;
 use App\Http\Middleware\ProtectPreproduction;
+use App\Http\Middleware\RecordSiteVisit;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\UseApiGuard;
 use App\Services\Cart\CartException;
@@ -48,6 +49,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(prepend: [ApplyStoreSettings::class]);
         // Maintenance switched from the back-office: after the session, so a signed-in team member keeps the site.
         $middleware->web(append: [MaintenanceMode::class]);
+        // Audience of the storefront, without cookies (dashboard "Audience du site"): after the session, to leave the team out.
+        $middleware->web(append: [RecordSiteVisit::class]);
         $middleware->prepend(ProtectPreproduction::class);
         // The host's front server (LWS) handles https and passes visits on in plain http with X-Forwarded-* headers:
         // trusted, so that a visit made in https is seen as https (secure cookies, URLs, the redirect below).

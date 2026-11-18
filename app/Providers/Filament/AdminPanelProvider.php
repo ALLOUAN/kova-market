@@ -13,7 +13,9 @@ use App\Filament\Resources\NewsletterCampaigns\NewsletterCampaignResource;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Filament\Resources\Products\ProductResource;
 use App\Http\Middleware\EnsureTwoFactorForSensitiveRoles;
+use App\Models\Cart;
 use App\Notifications\AdminLoginCode;
+use App\Services\Cart\AbandonedCarts;
 use App\Services\Orders\SalesFigures;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\Email\EmailAuthentication;
@@ -27,12 +29,14 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Table;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
@@ -40,6 +44,11 @@ class AdminPanelProvider extends PanelProvider
     public function register(): void
     {
         parent::register();
+
+        // "Par page" of every back-office list: from one row at a time (one order per page) up to a hundred.
+        Table::configureUsing(fn (Table $table) => $table
+            ->paginationPageOptions([1, 5, 10, 25, 50, 100])
+            ->defaultPaginationPageOption(10));
 
         // Local testing aid: show the current code of the local test secret (.env) on the authenticator-app code fields
         // only; the fields of a code sent by e-mail (recognised by their labels) expect the code of the e-mail.
@@ -68,6 +77,15 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path(config('admin.path'))
+            // "Relancer sur WhatsApp" (Paniers abandonnés): records the reminder, then opens WhatsApp with the message.
+            ->authenticatedRoutes(fn () => Route::get('paniers-abandonnes/{cart}/whatsapp', function (Cart $cart, AbandonedCarts $carts) {
+                abort_unless(auth()->user()->can(Permission::ManageOrders->value), 403);
+                $url = $carts->whatsappUrl($cart->load('user', 'items.variant.product'));
+                abort_if($url === null, 404);
+                $carts->markReminded($cart);
+
+                return redirect()->away($url);
+            })->name('abandoned-carts.whatsapp'))
             ->brandName(config('storefront.name'))
             // The logo's colours (night blue, green, gold): public/assets/admin/kova-admin.css.
             ->brandLogo(asset('assets/images/logo/kova-market.webp'))

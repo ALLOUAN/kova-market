@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Storefront\SiteAudience;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -36,3 +37,6 @@ Schedule::command('newsletter:send-scheduled')->everyMinute()->withoutOverlappin
 
 // Two days after the delivery, customers with an account are invited to review their products, once per order.
 Schedule::command('reviews:invite')->dailyAt('10:00')->withoutOverlapping();
+
+// Audience of the storefront (dashboard "Audience du site"): visits older than 400 days are deleted every night.
+Schedule::call(fn () => app(SiteAudience::class)->prune())->name('audience:prune')->dailyAt('03:30');

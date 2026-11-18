@@ -22,9 +22,13 @@ class CreateProduct extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         return DB::transaction(function () use ($data): Product {
-            $product = Product::create(Arr::except($data, 'sku'));
+            $product = Product::create(Arr::except($data, ['sku', 'barcode']));
 
-            app(StockManager::class)->createDefaultVariant($product, $data['sku'] ?? null, auth()->user());
+            app(StockManager::class)->createDefaultVariant($product, $data['sku'] ?? null, auth()->user(), $data['barcode'] ?? null);
+
+            if (($data['track_stock'] ?? true) === false) {
+                app(StockManager::class)->applyTracking($product);
+            }
 
             return $product;
         });

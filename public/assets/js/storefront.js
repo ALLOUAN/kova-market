@@ -47,8 +47,64 @@
                 : (variant.stock <= limited ? `Plus que ${variant.stock} en stock` : 'En stock');
         };
 
+        // Quantity offer: a choice sets the quantity; the prices follow the selected variant; a quantity typed by
+        // hand selects the tier it reaches.
+        const offer = find('[data-quantity-offer]');
+        const quantity = find('[data-quantity]');
+        if (offer && quantity) {
+            const tiers = JSON.parse(offer.dataset.tiers || '[]');
+            const choices = [...offer.querySelectorAll('[data-offer-quantity]')];
+            const unitPrice = (price, qty) => {
+                const tier = tiers.filter((item) => qty >= item.quantity).pop();
+                if (!tier) return price;
+                return tier.type === 'amount' ? Math.max(0, price - tier.value) : Math.round(price * (100 - Math.min(100, tier.value)) / 100);
+            };
+            const reprice = () => {
+                const variant = variants.find((item) => String(item.id) === String(find('[data-variant-id]').value));
+                if (!variant) return;
+                choices.forEach((input) => {
+                    const qty = Number(input.value);
+                    const label = input.closest('label');
+                    label.querySelector('[data-offer-total]').textContent = money(unitPrice(variant.price, qty) * qty);
+                    const regular = label.querySelector('[data-offer-regular]');
+                    if (regular) regular.textContent = money(variant.price * qty);
+                });
+            };
+            choices.forEach((input) => input.addEventListener('change', () => {
+                quantity.value = input.value;
+                quantity.dispatchEvent(new Event('change', { bubbles: true }));
+            }));
+            quantity.addEventListener('input', () => {
+                const qty = Number(quantity.value);
+                const reached = choices.filter((input) => qty >= Number(input.value)).pop();
+                if (reached) reached.checked = true;
+            });
+            root.querySelectorAll('[data-variant-option]').forEach((input) => input.addEventListener('change', reprice));
+            reprice();
+        }
+
         root.querySelectorAll('[data-variant-option]').forEach((input) => input.addEventListener('change', render));
         render();
+    };
+
+    /**
+     * "Offres et bundles" carousel of the home page: one offer at a time, turning every 6 seconds (paused on hover,
+     * still for visitors who limit motion), with arrows and dots.
+     */
+    const initOffersCarousel = (root) => {
+        const container = root.querySelector('.swiper');
+        if (!container || typeof window.Swiper === 'undefined' || container.querySelectorAll('.swiper-slide').length < 2) return;
+        const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        new window.Swiper(container, {
+            slidesPerView: 1,
+            spaceBetween: 24,
+            loop: true,
+            speed: 700,
+            autoHeight: false,
+            autoplay: still ? false : { delay: 6000, disableOnInteraction: false, pauseOnMouseEnter: true },
+            navigation: { prevEl: root.querySelector('[data-offers-prev]'), nextEl: root.querySelector('[data-offers-next]') },
+            pagination: { el: root.querySelector('[data-offers-dots]'), clickable: true, bulletClass: 'kova-offers-carousel__dot', bulletActiveClass: 'is-active' },
+        });
     };
 
     /**
@@ -100,6 +156,7 @@
     });
 
     document.querySelectorAll('[data-purchase]').forEach(initPurchase);
+    document.querySelectorAll('[data-offers-carousel]').forEach(initOffersCarousel);
 
     /**
      * Home hero banners: the theme builds the slider without autoplay; it moves on every 3 seconds, pauses while

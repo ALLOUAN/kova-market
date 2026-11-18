@@ -28,6 +28,9 @@
                                             <p class="b4 mb--4">{{ $line->variant->label() }}</p>
                                         @endif
                                         <p class="b3 mb-0">@money($line->unitPrice()){{ $line->saleQuantity()->priceSuffix() ?: ' l’unité' }}</p>
+                                        @if ($offer = $line->offerLabel())
+                                            <p class="b4 mt--4 mb-0 kova-offer-applied"><i class="fa-solid fa-tags" aria-hidden="true"></i> Offre appliquée : {{ $offer }}</p>
+                                        @endif
                                         @if ($line->notice)
                                             <p class="b4 mt--4 mb-0 rbt-text-color-danger">{{ $line->notice }}</p>
                                         @endif

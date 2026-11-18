@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Shopping cart of a guest (cookie token) or of a customer (F-040). Guest carts expire after 30 days
  * without activity and are pruned by the scheduler.
  */
-#[Fillable(['token', 'user_id', 'commune_id', 'coupon_id', 'expires_at'])]
+#[Fillable(['token', 'user_id', 'commune_id', 'coupon_id', 'expires_at', 'contact_name', 'contact_phone', 'contact_email', 'checkout_started_at', 'reminded_at', 'reminders_count'])]
 class Cart extends Model
 {
     use Prunable;
@@ -29,6 +29,9 @@ class Cart extends Model
     {
         return [
             'expires_at' => 'datetime',
+            'checkout_started_at' => 'datetime',
+            'reminded_at' => 'datetime',
+            'reminders_count' => 'integer',
         ];
     }
 

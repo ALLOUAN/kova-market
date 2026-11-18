@@ -38,6 +38,41 @@
         </fieldset>
     @endforeach
 
+    {{-- Quantity offer ("Offres et bundles"): one choice per tier, picking one sets the quantity below. Prices of the
+         selected variant, worked out again in the page when another variant is chosen. --}}
+    @php
+        $offers = app(\App\Services\Catalog\QuantityOffers::class);
+        $offerChoices = $default ? $offers->choices($product, $default) : [];
+        // A tier chosen on the home page carousel arrives as ?quantite=3: that tier is picked, its quantity set.
+        $chosenQuantity = collect($offerChoices)->pluck('quantity')->contains($asked = request()->integer('quantite')) ? $asked : null;
+    @endphp
+    @if ($offerChoices !== [])
+        <fieldset class="kova-offer mt--24" data-quantity-offer data-tiers='@json($offers->offerFor($product)->sortedTiers())'>
+            <legend class="kova-offer__title"><i class="fa-solid fa-gift" aria-hidden="true"></i> {{ $offers->offerFor($product)->name }}</legend>
+            @foreach ($offerChoices as $choice)
+                <label class="kova-offer__choice">
+                    <input type="radio" name="{{ $prefix }}-offer" value="{{ $choice['quantity'] }}" data-offer-quantity @checked($chosenQuantity ? $choice['quantity'] === $chosenQuantity : $loop->first)>
+                    <span class="kova-offer__radio" aria-hidden="true"></span>
+                    <span class="kova-offer__text">
+                        <strong>{{ $choice['quantity'] }} article{{ $choice['quantity'] > 1 ? 's' : '' }}</strong>
+                        @if ($choice['saving'])
+                            <span class="kova-offer__saving" data-offer-saving>{{ $choice['saving'] }} sur chaque article</span>
+                        @endif
+                    </span>
+                    @if ($choice['badge'])
+                        <span class="kova-offer__badge">{{ $choice['badge'] }}</span>
+                    @endif
+                    <span class="kova-offer__price">
+                        <strong data-offer-total>@money($choice['total'])</strong>
+                        @if ($choice['quantity'] > 1)
+                            <del data-offer-regular>@money($default->currentPrice() * $choice['quantity'])</del>
+                        @endif
+                    </span>
+                </label>
+            @endforeach
+        </fieldset>
+    @endif
+
     {{-- The selected variant goes to the cart; "Acheter maintenant" continues to the cart page. --}}
     <form method="POST" action="{{ route('cart.items.store') }}" data-cart-form class="d-flex flex-wrap align-items-center gap-3 mt--24">
         @csrf
@@ -46,7 +81,7 @@
             <input type="hidden" name="open" value="{{ $open }}">
         @endif
         <label class="visually-hidden" for="{{ $prefix }}-quantity">Quantité</label>
-        <x-product.quantity-field :rules="$rules" :id="$prefix.'-quantity'" :stock="$default?->stock"
+        <x-product.quantity-field :rules="$rules" :id="$prefix.'-quantity'" :stock="$default?->stock" :value="$chosenQuantity"
             :price="$product->variants->count() === 1 ? $default?->currentPrice() : null"
             :style="$rules->unit->isMeasured() ? 'width: auto; min-width: 190px' : 'width: 90px'" data-quantity />
         @if ($rules->unit !== \App\Enums\SaleUnit::Piece && ! $rules->unit->isMeasured())
@@ -55,6 +90,42 @@
         <button type="submit" class="rbt-btn" data-buy @disabled(! $default || $default->stock === 0)>Ajouter au panier</button>
         <button type="submit" name="buy_now" value="1" class="rbt-btn rbt-btn-border" data-buy @disabled(! $default || $default->stock === 0)>Acheter maintenant</button>
     </form>
+
+    {{-- The bundles this product belongs to ("Offres et bundles"): bought together for less, added to the cart in one
+         click (the pack's own variant). --}}
+    @php($productBundles = app(\App\Services\Catalog\ProductBundles::class)->containing($product))
+    @if ($productBundles !== [])
+        <div class="kova-bundle-offers mt--24">
+            <p class="kova-offer__title"><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Achetez-le en bundle</p>
+            @foreach ($productBundles as $bundle)
+                <div class="kova-bundle-offer">
+                    <a class="kova-bundle-offer__img" href="{{ $bundle['product']->url() }}">
+                        <img src="{{ asset($bundle['product']->image) }}" alt="{{ $bundle['product']->name }}" loading="lazy" decoding="async">
+                    </a>
+                    <div class="kova-bundle-offer__text">
+                        <a class="kova-bundle-offer__name" href="{{ $bundle['product']->url() }}">{{ $bundle['product']->name }}</a>
+                        <span class="kova-bundle-offer__contents">{{ $bundle['contents'] }}</span>
+                        <span class="kova-bundle-offer__prices">
+                            <strong>@money($bundle['price'])</strong>
+                            @if ($bundle['regular'] > $bundle['price'])
+                                <del>@money($bundle['regular'])</del>
+                            @endif
+                        </span>
+                    </div>
+                    @if ($bundle['saving'])
+                        <span class="kova-offer__badge">−{{ $bundle['saving'] }} %</span>
+                    @endif
+                    <form method="POST" action="{{ route('cart.items.store') }}">
+                        @csrf
+                        <input type="hidden" name="variant_id" value="{{ $bundle['variant_id'] }}">
+                        <input type="hidden" name="quantity" value="1">
+                        <button type="submit" class="kova-bundle-offer__btn" aria-label="Ajouter le bundle {{ $bundle['product']->name }} au panier"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Ajouter</button>
+                    </form>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
 
     {{-- Shown while the selected variant is sold out (EX-17). --}}
     <div class="rbt-bg-color-gray-light rbt-radius p-3 mt--16" data-stock-alert @if (! $default || $default->stock > 0) hidden @endif>

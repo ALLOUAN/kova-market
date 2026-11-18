@@ -193,6 +193,22 @@ class DeliveryDispatcher
     }
 
     /**
+     * Couriers who can take several orders at once (back-office bulk assignment): the available ones, with their zones
+     * and their open deliveries, the least busy first.
+     *
+     * @return array<int, string>
+     */
+    public function bulkCourierOptions(): array
+    {
+        return Courier::query()->available()->with(['user', 'zones'])->withCount('openOrders')->get()
+            ->sortBy([['open_orders_count', 'asc'], ['id', 'asc']])
+            ->mapWithKeys(fn (Courier $courier) => [$courier->id => $courier->name()
+                .($courier->zones->isNotEmpty() ? ' · '.$courier->zones->pluck('name')->join(', ') : '')
+                ." ({$courier->open_orders_count} en cours)"])
+            ->all();
+    }
+
+    /**
      * @return Builder<Order>
      */
     private function waiting(): Builder

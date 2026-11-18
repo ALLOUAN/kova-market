@@ -5,7 +5,10 @@ namespace App\Filament\Resources\Products\Tables;
 use App\Models\Product;
 use App\Support\Money;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
@@ -14,6 +17,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 class ProductsTable
 {
@@ -22,8 +26,8 @@ class ProductsTable
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['category', 'brand'])
                 ->withCount(['stockAlerts as waiting_alerts_count' => fn (Builder $query) => $query->whereNull('notified_at')]))
-            // The "Meilleures ventes" and "Sans description" tabs list the best sellers first.
-            ->defaultSort(fn ($livewire) => in_array($livewire->activeTab ?? null, ['best_sellers', 'no_description'], true) ? 'sold_count' : 'updated_at', 'desc')
+            // The latest products added first; the "Meilleures ventes" and "Sans description" tabs list the best sellers first.
+            ->defaultSort(fn ($livewire) => in_array($livewire->activeTab ?? null, ['best_sellers', 'no_description'], true) ? 'sold_count' : 'created_at', 'desc')
             ->columns([
                 ImageColumn::make('image')
                     ->label('')
@@ -51,7 +55,11 @@ class ProductsTable
                     ->sortable(),
                 TextColumn::make('stock')
                     ->label('Stock')
-                    ->formatStateUsing(fn (int $state, Product $record) => $record->isSoldOut() ? 'Rupture' : $record->saleQuantity()->format($state))
+                    ->formatStateUsing(fn (int $state, Product $record) => match (true) {
+                        $record->track_stock === false => 'Non suivi',
+                        $record->isSoldOut() => 'Rupture',
+                        default => $record->saleQuantity()->format($state),
+                    })
                     ->badge()
                     ->icon(fn (Product $record) => match (true) {
                         $record->isSoldOut() => 'heroicon-m-x-circle',
@@ -81,6 +89,11 @@ class ProductsTable
                     ->toggleable(),
                 ToggleColumn::make('is_active')
                     ->label('En ligne'),
+                TextColumn::make('created_at')
+                    ->label('Ajouté le')
+                    ->dateTime('d/m/Y H:i')
+                    ->sortable()
+                    ->toggleable(),
                 TextColumn::make('updated_at')
                     ->label('Modifié le')
                     ->dateTime('d/m/Y H:i')
@@ -113,6 +126,15 @@ class ProductsTable
                     ->query(fn (Builder $query) => $query->whereColumn('compare_at_price', '>', 'price')),
             ])
             // No delete: products leave the storefront by being switched off (soft deletes come with orders).
+            // Selection boxes: put several products on or off the site, or switch their stock tracking.
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    self::bulkSet('publishSelected', 'Mettre en ligne', 'heroicon-o-eye', ['is_active' => true], 'en ligne'),
+                    self::bulkSet('unpublishSelected', 'Retirer du site', 'heroicon-o-eye-slash', ['is_active' => false], 'retiré(s) du site'),
+                    self::bulkSet('trackSelected', 'Suivre le stock', 'heroicon-o-archive-box', ['track_stock' => true], 'avec suivi du stock'),
+                    self::bulkSet('untrackSelected', 'Ne plus suivre le stock', 'heroicon-o-archive-box-x-mark', ['track_stock' => false], 'en stock non suivi'),
+                ])->label('Actions sur la sélection')->button(),
+            ])
             ->recordActions([
                 Action::make('storefront')
                     ->label('Voir en boutique')
@@ -126,5 +148,23 @@ class ProductsTable
             ->emptyStateIcon('heroicon-o-cube')
             ->emptyStateHeading('Aucun produit ici')
             ->emptyStateDescription('Changez d’onglet ou de filtre, ou ajoutez un produit.');
+    }
+
+    /**
+     * Saves the same values on every selected product, one by one so that the model hooks run (packs, stock kept
+     * aside when tracking stops).
+     *
+     * @param  array<string, bool>  $values
+     */
+    private static function bulkSet(string $name, string $label, string $icon, array $values, string $done): BulkAction
+    {
+        return BulkAction::make($name)
+            ->label($label)
+            ->icon($icon)
+            ->action(function (Collection $records) use ($values, $done): void {
+                $records->each(fn (Product $product) => $product->update($values));
+                Notification::make()->title($records->count()." produit(s) {$done}")->success()->send();
+            })
+            ->deselectRecordsAfterCompletion();
     }
 }

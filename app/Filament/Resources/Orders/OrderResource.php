@@ -34,7 +34,7 @@ class OrderResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Ventes';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 0;
 
     protected static ?string $modelLabel = 'commande';
 

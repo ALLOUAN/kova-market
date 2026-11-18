@@ -132,9 +132,10 @@
                                 $networks = collect(config('storefront.payment_methods'))->filter(fn ($network) => filled($network['logo'] ?? null) && file_exists(public_path($network['logo'])));
                             @endphp
                             <div class="kova-pay-options">
-                                @foreach ($paymentMethods as $method)
+                                {{-- Online payment shown first; payment on delivery stays the choice ticked by default. --}}
+                                @foreach (collect($paymentMethods)->sortByDesc(fn ($method) => $method->isOnline()) as $method)
                                     <label class="kova-pay-option" for="payment-{{ $method->value }}">
-                                        <input type="radio" id="payment-{{ $method->value }}" name="payment_method" value="{{ $method->value }}" @checked(old('payment_method', $paymentMethods[0]->value) === $method->value)>
+                                        <input type="radio" id="payment-{{ $method->value }}" name="payment_method" value="{{ $method->value }}" @checked(old('payment_method', \App\Enums\PaymentMethod::CashOnDelivery->value) === $method->value)>
                                         <span class="kova-pay-icon" aria-hidden="true"><i class="fa-solid {{ $method->isOnline() ? 'fa-mobile-screen' : 'fa-truck' }}"></i></span>
                                         <span class="kova-pay-body">
                                             <strong>{{ $method->isOnline() ? 'Payer maintenant, en ligne' : 'Payer à la livraison' }}</strong>
@@ -142,7 +143,7 @@
                                             @if ($method->isOnline() && $networks->isNotEmpty())
                                                 <span class="kova-pay-logos">
                                                     @foreach ($networks as $network)
-                                                        <img src="{{ asset($network['logo']) }}" alt="{{ $network['label'] }}" height="26" loading="lazy">
+                                                        <img src="{{ asset($network['logo']) }}" alt="{{ $network['label'] }}" height="40" loading="lazy">
                                                     @endforeach
                                                 </span>
                                             @endif
@@ -151,6 +152,18 @@
                                 @endforeach
                             </div>
                             @if (collect($paymentMethods)->contains(fn ($method) => $method->isOnline()))
+                                {{-- Why pay online, one reason after the other (Paramètres › Commandes); a click chooses online payment. --}}
+                                @php($perks = collect(config('storefront.online_payment_perks.items'))->filter(fn ($perk) => filled($perk['text'] ?? null))->values())
+                                @if ($perks->isNotEmpty())
+                                    <button type="button" class="kova-pay-perks" data-pay-perks data-choose="payment-{{ \App\Enums\PaymentMethod::Online->value }}" aria-label="Choisir le paiement en ligne">
+                                        <span class="kova-pay-perks__badge"><i class="fa-solid fa-bolt" aria-hidden="true"></i> {{ config('storefront.online_payment_perks.badge') ?: 'Payez en ligne' }}</span>
+                                        <span class="kova-pay-perks__list" aria-live="polite">
+                                            @foreach ($perks as $perk)
+                                                <span @class(['kova-pay-perks__item', 'is-active' => $loop->first])><i class="fa-solid fa-{{ $perk['icon'] ?? 'circle-check' }}" aria-hidden="true"></i> {{ $perk['text'] }}</span>
+                                            @endforeach
+                                        </span>
+                                    </button>
+                                @endif
                                 <p class="b4 mt--12 mb-0"><i class="fa-solid fa-lock me-1" aria-hidden="true"></i>Paiement en ligne : après « Valider ma commande », vous payez sur la page sécurisée de CinetPay, puis vous revenez ici. Une commande non payée est annulée au bout de {{ app(\App\Services\Payments\OnlinePayments::class)->timeoutMinutes() }} minutes.</p>
                             @endif
                             @error('payment_method')<span class="d-block mt--4 b4 rbt-text-color-danger">{{ $message }}</span>@enderror
@@ -213,6 +226,48 @@
 
 @push('scripts')
     <script>
+        // Name, phone and e-mail are kept with the cart as they are typed (on leaving a field), so that a cart left
+        // here can be reminded on WhatsApp.
+        (() => {
+            const form = document.querySelector('form[action="{{ route('checkout.store') }}"]');
+            if (!form || !window.fetch) return;
+            let last = '';
+            const send = () => {
+                const data = { customer_name: form.customer_name?.value || '', phone: form.phone?.value || '', email: form.email?.value || '' };
+                const key = JSON.stringify(data);
+                if (key === last || !data.phone.replace(/\D/g, '')) return;
+                last = key;
+                fetch('{{ route('cart.contact') }}', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': form.querySelector('input[name="_token"]').value },
+                    body: key,
+                    keepalive: true,
+                }).catch(() => {});
+            };
+            ['customer_name', 'phone', 'email'].forEach((name) => form[name]?.addEventListener('change', send));
+        })();
+
+        // "Payez en ligne": the reasons follow one another every 2.5 seconds; a click chooses online payment.
+        (() => {
+            const perks = document.querySelector('[data-pay-perks]');
+            if (!perks) return;
+            const items = [...perks.querySelectorAll('.kova-pay-perks__item')];
+            let current = 0;
+            perks.addEventListener('click', () => {
+                const radio = document.getElementById(perks.dataset.choose);
+                if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); radio.closest('label')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+            });
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || items.length < 2) return;
+            setInterval(() => {
+                const leaving = items[current];
+                leaving.classList.remove('is-active');
+                leaving.classList.add('is-leaving');
+                setTimeout(() => leaving.classList.remove('is-leaving'), 600);
+                current = (current + 1) % items.length;
+                items[current].classList.add('is-active');
+            }, 2500);
+        })();
+
         // Shows the delivery fee and total of the chosen commune; the server computes them again on validation.
         (() => {
             const subtotal = {{ $summary->subtotal }};

@@ -81,8 +81,8 @@ class ProductForm
                             ->live()
                             ->required()
                             // Stock is counted in the unit (grams for "kg"): switching with stock would change its meaning.
-                            ->disabled(fn (?Product $record) => $record !== null && $record->stock > 0)
-                            ->helperText(fn (?Product $record) => $record !== null && $record->stock > 0
+                            ->disabled(fn (?Product $record) => $record !== null && $record->track_stock !== false && $record->stock > 0)
+                            ->helperText(fn (?Product $record) => $record !== null && $record->track_stock !== false && $record->stock > 0
                                 ? 'Pour changer le mode de vente, ramenez d’abord le stock à 0 : il est compté dans l’unité actuelle.'
                                 : null)
                             ->columnSpanFull(),
@@ -114,10 +114,20 @@ class ProductForm
                             ->helperText('Prix avant remise. Laisser vide s’il n’y a pas de promotion.')
                             ->gt('price')
                             ->visibleOn('create'),
+                        // Off: the product is sold whatever its stock (made to order, supplier stock...).
+                        Toggle::make('track_stock')
+                            ->label('Suivre le stock')
+                            ->helperText(fn (Get $get) => $get('track_stock')
+                                ? 'Les ventes décomptent le stock ; le produit passe « épuisé » à 0.'
+                                : 'Stock non suivi : le produit reste en vente sans limite de quantité. En réactivant le suivi, le stock compté auparavant revient.')
+                            ->default(true)
+                            ->live()
+                            ->hidden(fn (?Product $record) => (bool) $record?->is_bundle)
+                            ->columnSpanFull(),
                         QuantityInput::make('stock', 'Stock initial', fn (Get $get) => $get('sale_unit'))
                             ->default(0)
-                            ->required()
-                            ->visibleOn('create'),
+                            ->required(fn (Get $get) => (bool) $get('track_stock'))
+                            ->visible(fn (string $operation, Get $get) => $operation === 'create' && $get('track_stock')),
                         TextInput::make('sku')
                             ->label('Référence (SKU)')
                             ->helperText('Laisser vide pour une référence automatique (KM-000123).')
@@ -126,6 +136,11 @@ class ProductForm
                             ->unique(ProductVariant::class, 'sku')
                             ->dehydrated(fn (?string $state) => filled($state))
                             ->visibleOn('create'),
+                        TextInput::make('barcode')
+                            ->label('Codes-barres')
+                            ->placeholder('ISBN, UPC, code GTIN, etc.')
+                            ->maxLength(64)
+                            ->visibleOn('create'),
                         Placeholder::make('price_summary')
                             ->label('Prix')
                             ->content(fn (?Product $record) => $record ? self::priceSummary($record) : null)
@@ -133,7 +148,7 @@ class ProductForm
                             ->visibleOn('edit'),
                         Placeholder::make('stock_summary')
                             ->label('Stock total')
-                            ->content(fn (?Product $record) => $record?->saleQuantity()->format($record->stock))
+                            ->content(fn (?Product $record) => $record?->track_stock === false ? 'Non suivi' : $record?->saleQuantity()->format($record->stock))
                             ->helperText('Le stock se modifie variante par variante (« Ajuster le stock »).')
                             ->visibleOn('edit'),
                         // F-090: the reduced price only applies between these dates, then the crossed-out price.

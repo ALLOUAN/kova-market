@@ -140,8 +140,8 @@ class ProductListing
         $productIds = (clone $scope)->select('products.id');
 
         return [
-            'categories' => $category ? $category->children : Category::roots()->get(),
-            'brands' => Brand::ordered()->whereHas('products', fn (Builder $query) => $query->whereIn('products.id', clone $productIds))->get(),
+            'categories' => ($category ? $category->children : Category::roots()->get())->where('is_visible', true)->values(),
+            'brands' => Brand::ordered()->visible()->whereHas('products', fn (Builder $query) => $query->whereIn('products.id', clone $productIds))->get(),
             'attributes' => ProductAttribute::query()
                 ->orderBy('position')
                 ->with(['values' => fn ($query) => $query->whereHas(

@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Enums\Role;
 use App\Models\User;
 use App\Services\Cart\CartManager;
+use App\Services\Catalog\QuantityOffers;
 use App\Services\Sms\LogSmsGateway;
 use App\Services\Sms\NullSmsGateway;
 use App\Services\Sms\SmsGateway;
@@ -46,6 +47,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(CartManager::class);
         $this->app->scoped(Wishlist::class);
         $this->app->scoped(Comparison::class);
+        // Quantity offers read once per request, whatever the number of products priced.
+        $this->app->scoped(QuantityOffers::class);
 
         // Preproduction holds real customers after the monthly restore test (F-173): its e-mails and SMS are only
         // written to the log, whatever its .env says.

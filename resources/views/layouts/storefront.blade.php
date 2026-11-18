@@ -85,7 +85,13 @@
     @include('partials.offcanvas.special-offers')
     @include('partials.modals.recently-viewed')
 
-    <main>
+    @php($decor = \App\Support\SeasonalDecor::sides())
+    <main @class(['kxd-host' => $decor])>
+        {{-- Event decoration (Noël, Saint-Valentin, Tabaski…), set in Contenus › Décorations (never clickable). --}}
+        @if ($decor)
+            @include('partials.decor.event')
+        @endif
+
         {{-- Result of the last cart action or other storefront form (notice). --}}
         @foreach (['cart_status' => 'success', 'notice' => 'success', 'cart_error' => 'danger', 'notice_error' => 'danger'] as $key => $type)
             @if (session($key))

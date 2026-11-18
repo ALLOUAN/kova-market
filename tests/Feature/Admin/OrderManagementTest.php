@@ -9,6 +9,7 @@ use App\Enums\PaymentStatus;
 use App\Enums\Role;
 use App\Enums\StockMovementReason;
 use App\Filament\Resources\Orders\OrderResource;
+use App\Filament\Resources\Orders\Pages\ListOrders;
 use App\Filament\Resources\Orders\Pages\ViewOrder;
 use App\Models\Cart;
 use App\Models\DeliveryZone;
@@ -196,6 +197,45 @@ class OrderManagementTest extends TestCase
             ->assertFileDownloaded("bon-de-commande-{$order->number}.pdf");
 
         $this->assertSame(OrderStatus::Confirmed, $order->fresh()->status);
+    }
+
+    public function test_selected_orders_are_processed_at_once_up_to_the_chosen_status(): void
+    {
+        [$first, $second] = [$this->order(), $this->order()];
+        $cancelled = $this->order();
+        app(OrderStatusManager::class)->move($cancelled, OrderStatus::Cancelled, User::factory()->staff(Role::Manager)->create(), 'Doublon');
+        $this->actingAs(User::factory()->staff(Role::Manager)->create());
+
+        Livewire::test(ListOrders::class)
+            ->selectTableRecords([$first->getKey(), $second->getKey(), $cancelled->getKey()])
+            ->callAction(TestAction::make('processSelected')->table()->bulk(), ['target' => OrderStatus::Preparing->value])
+            ->assertNotified();
+
+        $this->assertSame([OrderStatus::Preparing, OrderStatus::Preparing, OrderStatus::Cancelled], [$first->fresh()->status, $second->fresh()->status, $cancelled->fresh()->status]);
+
+        Livewire::test(ListOrders::class)
+            ->selectTableRecords([$first->getKey()])
+            ->callAction(TestAction::make('processSelected')->table()->bulk(), ['target' => 'next']);
+
+        $this->assertSame(OrderStatus::OutForDelivery, $first->fresh()->status);
+    }
+
+    public function test_the_order_page_leads_to_the_next_and_previous_orders_with_the_article_photo(): void
+    {
+        $this->product->update(['image' => 'assets/images/product/enceinte.webp']);
+        $older = $this->order();
+        $this->travel(1)->minutes();
+        $middle = $this->order();
+        $this->travel(1)->minutes();
+        $newer = $this->order();
+        $this->actingAs(User::factory()->staff(Role::Manager)->create());
+
+        Livewire::test(ViewOrder::class, ['record' => $middle->getRouteKey()])
+            ->assertActionHasUrl('olderOrder', OrderResource::getUrl('view', ['record' => $older]))
+            ->assertActionHasUrl('newerOrder', OrderResource::getUrl('view', ['record' => $newer]));
+        Livewire::test(ViewOrder::class, ['record' => $newer->getRouteKey()])->assertActionDisabled('newerOrder');
+
+        $this->get(OrderResource::getUrl('view', ['record' => $middle]))->assertOk()->assertSee('assets/images/product/enceinte.webp', false);
     }
 
     /**

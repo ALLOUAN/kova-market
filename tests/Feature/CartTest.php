@@ -142,7 +142,10 @@ class CartTest extends TestCase
 
         // Every card has an add-to-cart button; with several options it opens the quick view to choose one.
         $this->get('/boutique')->assertDontSeeText('Choisir une option')
-            ->assertSee('data-quick-view-url="'.route('products.quick-view', $withOptions).'" data-product-url="'.$withOptions->url().'" aria-label="Ajouter « '.$withOptions->name.' » au panier (choisir une option)"', false);
+            ->assertSee('data-quick-view-url="'.route('products.quick-view', $withOptions).'" data-product-url="'.$withOptions->url().'" aria-label="Ajouter « '.$withOptions->name.' » au panier (choisir une option)"', false)
+            // …and an "Acheter" button that opens the product page, options or not.
+            ->assertSee('href="'.$simple->url().'" aria-label="Acheter « '.$simple->name.' »"', false)
+            ->assertSee('href="'.$withOptions->url().'" aria-label="Acheter « '.$withOptions->name.' » (choisir une option)"', false);
 
         // The "+" adds the default variant in one click, options or not.
         $this->get('/boutique')->assertSee('class="kova-quick-add"', false);

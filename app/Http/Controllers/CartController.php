@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\AddToCartRequest;
+use App\Models\Cart;
 use App\Models\Commune;
 use App\Models\Coupon;
 use App\Services\Cart\CartException;
@@ -10,6 +11,7 @@ use App\Services\Cart\CartManager;
 use App\Services\Promotions\CouponException;
 use App\Services\Storefront\Analytics;
 use App\Support\Money;
+use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -133,5 +135,53 @@ class CartController extends Controller
         $this->cart->removeCoupon();
 
         return redirect()->route('cart.show')->with('cart_status', 'Le code promo a été retiré.');
+    }
+
+    /**
+     * Name, phone and e-mail typed on the order form, sent as they are typed: an abandoned cart can then be
+     * reminded on WhatsApp (back-office "Paniers abandonnés").
+     */
+    public function contact(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'customer_name' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $this->cart->rememberContact(
+            $data['customer_name'] ?? null,
+            PhoneNumber::isValid($data['phone'] ?? null) ? PhoneNumber::normalize($data['phone']) : null,
+            filter_var($data['email'] ?? null, FILTER_VALIDATE_EMAIL) ?: null,
+        );
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * The reminder link: a guest cart comes back on this phone; an account's cart after signing in.
+     */
+    public function resume(string $token): RedirectResponse
+    {
+        $cart = Cart::query()->where('token', $token)->first();
+
+        if ($cart === null) {
+            return redirect()->route('cart.show');
+        }
+
+        if ($cart->user_id !== null) {
+            if (auth()->id() === $cart->user_id) {
+                return redirect()->route('cart.show');
+            }
+
+            // Sign-in modal, then back to the cart (Fortify sends to the intended URL).
+            redirect()->setIntendedUrl(route('cart.show'));
+
+            return redirect()->route('home', ['connexion' => 1]);
+        }
+
+        $this->cart->resume($cart);
+
+        return redirect()->route('cart.show')->with('cart_status', 'Votre panier vous attendait : il ne reste plus qu’à valider la commande.');
     }
 }

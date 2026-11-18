@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Brands\Tables;
 
+use App\Filament\Resources\Brands\BrandResource;
+use App\Filament\Support\VisibilityActions;
 use App\Models\Brand;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -44,6 +46,14 @@ class BrandsTable
                     ->formatStateUsing(fn (int $state) => $state > 0 ? (string) $state : 'Aucun')
                     ->alignCenter()
                     ->sortable(),
+                VisibilityActions::column(),
+            ])
+            ->filters([
+                VisibilityActions::filter(),
+            ])
+            // Selection boxes: show, hide or delete several brands at once (their products stay, without brand).
+            ->toolbarActions([
+                VisibilityActions::group('marques', fn (Brand $record) => null, fn () => BrandResource::canDeleteAny()),
             ])
             ->recordActions([
                 Action::make('storefront')
