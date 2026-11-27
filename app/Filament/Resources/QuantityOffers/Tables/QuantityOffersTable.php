@@ -24,7 +24,7 @@ class QuantityOffersTable
                 TextColumn::make('name')->label('Offre')->weight('bold')->searchable(),
                 TextColumn::make('tiers')
                     ->label('Paliers')
-                    ->state(fn (QuantityOffer $record) => collect($record->sortedTiers())->map(fn (array $tier) => $tier['quantity'].' articles : '.QuantityOffers::discountLabel($tier))->all())
+                    ->state(fn (QuantityOffer $record) => collect($record->sortedTiers())->map(fn (array $tier) => $tier['quantity'].' articles : '.QuantityOffers::discountText($tier))->all())
                     ->listWithLineBreaks()
                     ->bulleted(),
                 TextColumn::make('products_count')

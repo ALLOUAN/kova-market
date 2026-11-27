@@ -29,6 +29,6 @@ class DatabaseSeeder extends Seeder
             'password' => config('admin.demo_password'),
         ])->assignRole(Role::SuperAdmin->value);
 
-        $this->call([CatalogSeeder::class, BannerSeeder::class, DemoDeliveryFeesSeeder::class, DemoCouponsSeeder::class, DemoOffersAndBundlesSeeder::class, DemoStaffSeeder::class]);
+        $this->call([CatalogSeeder::class, BannerSeeder::class, DemoDeliveryFeesSeeder::class, DemoCouponsSeeder::class, DemoOffersAndBundlesSeeder::class, DemoBundleOffersSeeder::class, DemoStaffSeeder::class]);
     }
 }

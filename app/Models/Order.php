@@ -6,6 +6,7 @@ use App\Enums\DeliveryMode;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Models\Concerns\RecordsWhoDeleted;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 ])]
 class Order extends Model
 {
+    use RecordsWhoDeleted;
     use SoftDeletes;
 
     /** Same default as the column: an order is delivered in Abidjan unless shipped to the interior. */
@@ -52,6 +54,8 @@ class Order extends Model
             'terms_accepted_at' => 'datetime',
             'tracking' => 'array',
             'review_invited_at' => 'datetime',
+            'purchase_reported_at' => 'datetime',
+            'purchase_shown_at' => 'datetime',
             'assigned_at' => 'datetime',
             'delivery_date' => 'date',
             'cash_collected' => 'integer',
@@ -155,6 +159,26 @@ class Order extends Model
     /**
      * An online order still waiting for its payment, which the customer can (re)try.
      */
+    /**
+     * Marks the order's "Purchase" as sent to Meta, from the server ("purchase_reported_at") or the browser
+     * ("purchase_shown_at"): true for the first caller only, even for two requests at the same moment (one
+     * conditional update), so that an order is never reported twice.
+     */
+    public function claimPurchaseReport(string $column): bool
+    {
+        abort_unless(in_array($column, ['purchase_reported_at', 'purchase_shown_at'], true), 500);
+
+        $now = now();
+        $claimed = $this->newQueryWithoutScopes()->whereKey($this->getKey())->whereNull($column)->update([$column => $now]) === 1;
+
+        if ($claimed) {
+            $this->setAttribute($column, $now);
+            $this->syncOriginalAttribute($column);
+        }
+
+        return $claimed;
+    }
+
     public function awaitsOnlinePayment(): bool
     {
         return $this->payment_method === PaymentMethod::Online

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\CouponTarget;
 use App\Enums\CouponType;
+use App\Models\Concerns\GoesToTrash;
 use App\Support\Money;
 use Database\Factories\CouponFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -28,6 +29,18 @@ use Spatie\Activitylog\Support\LogOptions;
 ])]
 class Coupon extends Model
 {
+    use GoesToTrash;
+
+    /**
+     * Set aside while in the back-office "Corbeille", so that a new record can take it.
+     *
+     * @return array<string, int>
+     */
+    protected static function trashUniqueColumns(): array
+    {
+        return ['code' => 40];
+    }
+
     /** @use HasFactory<CouponFactory> */
     use HasFactory, LogsActivity;
 
@@ -118,14 +131,14 @@ class Coupon extends Model
     }
 
     /**
-     * Short customer-facing label, e.g. "-10 %", "-5 000 FCFA", "Livraison offerte".
+     * Short customer-facing label, e.g. "-10 %", "-5 000 FCFA", "Livraison gratuite".
      */
     public function benefitLabel(): string
     {
         return match ($this->type) {
             CouponType::Fixed => '-'.Money::format($this->value),
             CouponType::Percentage => "-{$this->value}\u{00A0}%",
-            CouponType::FreeShipping => 'Livraison offerte',
+            CouponType::FreeShipping => 'Livraison gratuite',
         };
     }
 }

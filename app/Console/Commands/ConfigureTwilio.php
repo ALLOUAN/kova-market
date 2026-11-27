@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\EnvFile;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;

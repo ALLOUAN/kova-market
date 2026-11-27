@@ -43,8 +43,10 @@
                                     @error('customer_name')<span class="d-block mt--4 b4 rbt-text-color-danger">{{ $message }}</span>@enderror
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="rbt-field-label" for="phone">Téléphone<span class="rbt-text-color-danger">*</span></label>
-                                    <input class="rbt-input-field" type="tel" id="phone" name="phone" value="{{ $field('phone') }}" placeholder="07 01 02 03 04" autocomplete="tel" required>
+                                    {{-- The order confirmation and its follow-up go to this number on WhatsApp: said so. --}}
+                                    <label class="rbt-field-label" for="phone"><i class="fa-brands fa-whatsapp me-2" aria-hidden="true" style="color: #25d366; font-size: 22px; vertical-align: -3px"></i>Entrez votre numéro WhatsApp<span class="rbt-text-color-danger">*</span></label>
+                                    <input class="rbt-input-field" type="tel" id="phone" name="phone" value="{{ $field('phone') }}" placeholder="07 01 02 03 04" autocomplete="tel" inputmode="tel" required aria-describedby="phone-help">
+                                    <span class="d-block mt--4 b4" id="phone-help">Votre confirmation de commande et son suivi vous sont envoyés sur WhatsApp.</span>
                                     @error('phone')<span class="d-block mt--4 b4 rbt-text-color-danger">{{ $message }}</span>@enderror
                                 </div>
                                 <div class="col-12">
@@ -92,21 +94,43 @@
                                     <span class="d-block mt--4 b4" data-delay-text></span>
                                     <span class="d-block mt--4 b4 rbt-text-color-danger" data-minimum-text role="status"></span>
                                 </div>
-                                {{-- Shipping to the interior: the town is required (shown by the script below, checked by the server). --}}
-                                <div class="col-md-6" data-city-field @unless ($interiorSelected) hidden @endunless>
-                                    <label class="rbt-field-label" for="destination_city">Ville de destination<span class="rbt-text-color-danger">*</span></label>
-                                    <input class="rbt-input-field" type="text" id="destination_city" name="destination_city" value="{{ $field('destination_city') }}" placeholder="Bouaké, Yamoussoukro, San-Pédro…" autocomplete="address-level2" @if ($interiorSelected) required @endif>
-                                    @error('destination_city')<span class="d-block mt--4 b4 rbt-text-color-danger">{{ $message }}</span>@enderror
-                                    <span class="d-block mt--4 b4">Votre colis y est expédié, puis vous est remis.</span>
+                                {{-- Shipping to the interior: the town opens under the destination, required (shown by the script
+                                     below, checked and tidied by the server), the known towns offered while typing. --}}
+                                <div class="col-12 kova-interior" data-city-field @unless ($interiorSelected) hidden @endunless>
+                                    <div class="kova-interior__card">
+                                        <div class="kova-interior__head">
+                                            <span class="kova-interior__icon" aria-hidden="true"><i class="fa-solid fa-truck-ramp-box"></i></span>
+                                            <div>
+                                                <p class="kova-interior__title">Expédition vers l’intérieur du pays</p>
+                                                <p class="kova-interior__text">Votre colis part d’Abidjan par transporteur, puis vous est remis dans votre ville.</p>
+                                            </div>
+                                        </div>
+                                        <label class="rbt-field-label" for="destination_city">Votre ville<span class="rbt-text-color-danger">*</span></label>
+                                        <div class="kova-interior__input">
+                                            <i class="fa-solid fa-city" aria-hidden="true"></i>
+                                            <input class="rbt-input-field" type="text" id="destination_city" name="destination_city" value="{{ $field('destination_city') }}" placeholder="Tapez votre ville : Bouaké, Yamoussoukro, San-Pédro…" autocomplete="address-level2" list="interior-cities" minlength="2" maxlength="100" @if ($interiorSelected) required @endif>
+                                        </div>
+                                        <datalist id="interior-cities">
+                                            @foreach (\App\Support\InteriorCities::ALL as $town)
+                                                <option value="{{ $town }}"></option>
+                                            @endforeach
+                                        </datalist>
+                                        @error('destination_city')<span class="d-block mt--4 b4 rbt-text-color-danger">{{ $message }}</span>@enderror
+                                        <ul class="kova-interior__facts">
+                                            <li><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <span data-city-summary>Indiquez votre ville</span></li>
+                                            <li data-city-delay hidden><i class="fa-regular fa-clock" aria-hidden="true"></i> <span></span></li>
+                                            <li><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Nous vous prévenons par message au départ du colis, puis à sa remise.</li>
+                                        </ul>
+                                    </div>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="rbt-field-label" for="district">Quartier<span class="rbt-text-color-danger">*</span></label>
-                                    <input class="rbt-input-field" type="text" id="district" name="district" value="{{ $field('district') }}" placeholder="Riviera 2, Angré…" required>
+                                    <label class="rbt-field-label" for="district" data-district-label>{{ $interiorSelected ? 'Quartier ou localité' : 'Quartier' }}<span class="rbt-text-color-danger">*</span></label>
+                                    <input class="rbt-input-field" type="text" id="district" name="district" value="{{ $field('district') }}" placeholder="{{ $interiorSelected ? 'Quartier, village…' : 'Riviera 2, Angré…' }}" required>
                                     @error('district')<span class="d-block mt--4 b4 rbt-text-color-danger">{{ $message }}</span>@enderror
                                 </div>
                                 <div class="col-12">
-                                    <label class="rbt-field-label" for="landmark">Repère <span class="b4">(pour aider le livreur)</span></label>
-                                    <input class="rbt-input-field" type="text" id="landmark" name="landmark" value="{{ $field('landmark') }}" placeholder="Près de la pharmacie…">
+                                    <label class="rbt-field-label" for="landmark">Repère <span class="b4" data-landmark-hint>{{ $interiorSelected ? '(gare routière, agence de transport ou lieu de retrait préféré)' : '(pour aider le livreur)' }}</span></label>
+                                    <input class="rbt-input-field" type="text" id="landmark" name="landmark" value="{{ $field('landmark') }}" placeholder="{{ $interiorSelected ? 'Gare UTB, agence…' : 'Près de la pharmacie…' }}">
                                     @error('landmark')<span class="d-block mt--4 b4 rbt-text-color-danger">{{ $message }}</span>@enderror
                                 </div>
                                 <div class="col-12">
@@ -129,13 +153,15 @@
                             <legend class="h5 mb--16">Paiement</legend>
                             {{-- Pay now online (CinetPay) or on delivery: one card per method, the whole card is clickable. --}}
                             @php
+                                // Online payment ticked by default when it is offered (CinetPay configured), else payment on delivery.
+                                $defaultPayment = (collect($paymentMethods)->first(fn ($method) => $method->isOnline()) ?? \App\Enums\PaymentMethod::CashOnDelivery)->value;
                                 $networks = collect(config('storefront.payment_methods'))->filter(fn ($network) => filled($network['logo'] ?? null) && file_exists(public_path($network['logo'])));
                             @endphp
                             <div class="kova-pay-options">
-                                {{-- Online payment shown first; payment on delivery stays the choice ticked by default. --}}
+                                {{-- Online payment shown first, and ticked by default. --}}
                                 @foreach (collect($paymentMethods)->sortByDesc(fn ($method) => $method->isOnline()) as $method)
                                     <label class="kova-pay-option" for="payment-{{ $method->value }}">
-                                        <input type="radio" id="payment-{{ $method->value }}" name="payment_method" value="{{ $method->value }}" @checked(old('payment_method', \App\Enums\PaymentMethod::CashOnDelivery->value) === $method->value)>
+                                        <input type="radio" id="payment-{{ $method->value }}" name="payment_method" value="{{ $method->value }}" @checked(old('payment_method', $defaultPayment) === $method->value)>
                                         <span class="kova-pay-icon" aria-hidden="true"><i class="fa-solid {{ $method->isOnline() ? 'fa-mobile-screen' : 'fa-truck' }}"></i></span>
                                         <span class="kova-pay-body">
                                             <strong>{{ $method->isOnline() ? 'Payer maintenant, en ligne' : 'Payer à la livraison' }}</strong>
@@ -183,39 +209,13 @@
                     </div>
 
                     <aside class="col-lg-5">
-                        <div class="rbt-bg-color-gray-light rbt-radius p-4">
-                            <h2 class="h5 mb--16">Votre commande</h2>
-                            <ul class="list-unstyled mb--16">
-                                @foreach ($summary->lines->filter->available as $line)
-                                    <li class="d-flex justify-content-between gap-3 mb--8">
-                                        <span>{{ $line->quantityLabel() }} × {{ $line->product->name }}@if ($line->variant->attributeValues->isNotEmpty())<span class="b4 d-block">{{ $line->variant->label() }}</span>@endif</span>
-                                        <span class="text-nowrap">@money($line->total())</span>
-                                    </li>
-                                @endforeach
-                            </ul>
-                            <dl class="mb-0 border-top pt-3">
-                                <div class="d-flex justify-content-between mb--8">
-                                    <dt class="fw-normal">Sous-total</dt>
-                                    <dd class="mb-0">@money($summary->subtotal)</dd>
-                                </div>
-                                @if ($summary->discount > 0)
-                                    <div class="d-flex justify-content-between mb--8">
-                                        <dt class="fw-normal">Remise ({{ $summary->coupon->code }})</dt>
-                                        <dd class="mb-0">−@money($summary->discount)</dd>
-                                    </div>
-                                @endif
-                                <div class="d-flex justify-content-between mb--8">
-                                    <dt class="fw-normal">Livraison{{ $summary->hasFreeShippingCoupon() ? " ({$summary->coupon->code})" : '' }}</dt>
-                                    <dd class="mb-0" data-shipping>Choisissez votre commune</dd>
-                                </div>
-                                <div class="d-flex justify-content-between border-top pt-2 mt-2">
-                                    <dt class="h6 mb-0">Total</dt>
-                                    <dd class="h6 mb-0" data-total>@money($summary->subtotal - $summary->discount)</dd>
-                                </div>
-                            </dl>
-                            <x-turnstile class="mt--24" />
-                            <button type="submit" class="rbt-btn w-100 mt--24">Valider ma commande</button>
-                            <a class="d-block text-center b3 mt--12" href="{{ route('cart.show') }}">Modifier mon panier</a>
+                        {{-- Order summary: a card with each article's picture and quantity, then the totals. --}}
+                        <div class="kova-summary">
+                            @include('pages.checkout.summary')
+                            <x-turnstile class="mt--20" />
+                            <button type="submit" class="rbt-btn w-100 mt--20 kova-summary__submit"><i class="fa-solid fa-lock me-2" aria-hidden="true"></i>Valider ma commande</button>
+                            <p class="kova-summary__trust"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Commande sécurisée · Reçu avec code QR de vérification</p>
+                            <a class="kova-summary__edit" href="{{ route('cart.show') }}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Modifier mon panier</a>
                         </div>
                     </aside>
                 </div>
@@ -247,32 +247,10 @@
             ['customer_name', 'phone', 'email'].forEach((name) => form[name]?.addEventListener('change', send));
         })();
 
-        // "Payez en ligne": the reasons follow one another every 2.5 seconds; a click chooses online payment.
-        (() => {
-            const perks = document.querySelector('[data-pay-perks]');
-            if (!perks) return;
-            const items = [...perks.querySelectorAll('.kova-pay-perks__item')];
-            let current = 0;
-            perks.addEventListener('click', () => {
-                const radio = document.getElementById(perks.dataset.choose);
-                if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); radio.closest('label')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
-            });
-            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || items.length < 2) return;
-            setInterval(() => {
-                const leaving = items[current];
-                leaving.classList.remove('is-active');
-                leaving.classList.add('is-leaving');
-                setTimeout(() => leaving.classList.remove('is-leaving'), 600);
-                current = (current + 1) % items.length;
-                items[current].classList.add('is-active');
-            }, 2500);
-        })();
+        // "Payez en ligne" band: turned by assets/js/storefront.js, as on the product pages.
 
         // Shows the delivery fee and total of the chosen commune; the server computes them again on validation.
         (() => {
-            const subtotal = {{ $summary->subtotal }};
-            const discount = {{ $summary->discount }};
-            const freeShippingCoupon = @json($summary->hasFreeShippingCoupon());
             // Each zone may have its own free-delivery threshold and minimum order (data-threshold, data-minimum).
             const generalThreshold = @json($summary->freeShippingThreshold);
             const money = (amount) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(amount).replace(/\s/g, ' ') + ' FCFA';
@@ -281,25 +259,78 @@
             const city = document.getElementById('destination_city');
 
             const render = () => {
+                // The amounts of "Votre commande", drawn again when a quantity changes.
+                const amounts = document.querySelector('[data-checkout-summary]');
+                const subtotal = Number(amounts.dataset.subtotal);
+                const discount = Number(amounts.dataset.discount);
                 const option = select.selectedOptions[0];
 
-                // "Intérieur": the town to ship to becomes required.
+                // "Intérieur": the town to ship to opens and becomes required; the address fields speak of a shipment.
                 const interior = !!option && option.hasAttribute('data-interior');
+                const opening = interior && cityField.hidden;
                 cityField.hidden = !interior;
                 city.required = interior;
+                document.querySelector('[data-district-label]').firstChild.textContent = interior ? 'Quartier ou localité' : 'Quartier';
+                document.getElementById('district').placeholder = interior ? 'Quartier, village…' : 'Riviera 2, Angré…';
+                document.querySelector('[data-landmark-hint]').textContent = interior ? '(gare routière, agence de transport ou lieu de retrait préféré)' : '(pour aider le livreur)';
+                document.getElementById('landmark').placeholder = interior ? 'Gare UTB, agence…' : 'Près de la pharmacie…';
+                const cityDelay = cityField.querySelector('[data-city-delay]');
+                cityDelay.hidden = !(interior && option.dataset.delay);
+                cityDelay.querySelector('span').textContent = interior && option.dataset.delay ? 'Délai indicatif : ' + option.dataset.delay : '';
+                showCity();
+                // Chosen by the shopper (not on page load): the town is asked at once.
+                if (opening && rendered) {
+                    cityField.classList.add('is-opening');
+                    setTimeout(() => cityField.classList.remove('is-opening'), 400);
+                    if (!city.value) city.focus();
+                }
 
                 const minimumText = document.querySelector('[data-minimum-text]');
 
+                // Delivery: « Livraison gratuite » (nothing added to the total) with its reason, or its amount (added).
+                // Free whatever the commune with a free-delivery code or when every product is « Livraison gratuite ».
+                const freeAnyway = amounts.dataset.freeDelivery === '1';
+                const shipping = document.querySelector('[data-shipping]');
+                const note = document.querySelector('[data-shipping-note]');
+                const showFee = (fee) => {
+                    if (fee === 0) {
+                        shipping.innerHTML = '<span class="kova-free-ship"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i> Livraison gratuite</span>';
+                    } else {
+                        shipping.textContent = money(fee);
+                    }
+                };
+                const showNote = (text, hint = false) => {
+                    note.hidden = !text;
+                    note.classList.toggle('is-hint', hint);
+                    note.querySelector('span').textContent = text || '';
+                };
+
                 if (!option || !option.dataset.fee) {
-                    document.querySelector('[data-shipping]').textContent = 'Choisissez votre commune';
+                    if (freeAnyway) {
+                        showFee(0);
+                        showNote(amounts.dataset.freeReason);
+                    } else {
+                        shipping.textContent = 'Choisissez votre commune';
+                        showNote('');
+                    }
                     document.querySelector('[data-total]').textContent = money(subtotal - discount);
                     document.querySelector('[data-delay-text]').textContent = '';
                     minimumText.textContent = '';
                     return;
                 }
                 const threshold = option.dataset.threshold ? Number(option.dataset.threshold) : generalThreshold;
-                const fee = freeShippingCoupon || (threshold !== null && subtotal >= threshold) ? 0 : Number(option.dataset.fee);
-                document.querySelector('[data-shipping]').textContent = fee === 0 ? 'Offerte' : money(fee);
+                const reached = threshold !== null && subtotal >= threshold;
+                const fee = freeAnyway || reached ? 0 : Number(option.dataset.fee);
+                showFee(fee);
+                if (freeAnyway) {
+                    showNote(amounts.dataset.freeReason);
+                } else if (reached) {
+                    showNote('Livraison gratuite dès ' + money(threshold) + ' d’achats.');
+                } else if (threshold !== null && fee > 0) {
+                    showNote('Plus que ' + money(threshold - subtotal) + ' d’achats pour la livraison gratuite.', true);
+                } else {
+                    showNote('');
+                }
                 document.querySelector('[data-total]').textContent = money(subtotal - discount + fee);
                 document.querySelector('[data-delay-text]').textContent = [
                     option.dataset.delay ? 'Délai indicatif : ' + option.dataset.delay : '',
@@ -311,8 +342,66 @@
                     : '';
             };
 
+            // "Expédition vers Bouaké": the town as typed, the known ones in their usual spelling.
+            const towns = [...document.querySelectorAll('#interior-cities option')].map((item) => item.value);
+            const key = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+            const knownTown = (text) => towns.find((town) => key(town) === key(text));
+            function showCity() {
+                const typed = city.value.trim();
+                const town = typed.length >= 2 ? (knownTown(typed) || typed) : '';
+                cityField.querySelector('[data-city-summary]').textContent = town ? 'Expédition vers ' + town : 'Indiquez votre ville';
+
+                // "Votre commande": the destination, with the town for the interior ("Intérieur · Bouaké").
+                const option = select.selectedOptions[0];
+                const row = document.querySelector('[data-destination-row]');
+                if (row) {
+                    const chosen = !!option && option.value !== '';
+                    const interior = chosen && option.hasAttribute('data-interior');
+                    row.hidden = !chosen;
+                    row.querySelector('[data-destination]').textContent = !chosen ? ''
+                        : option.textContent.trim() + (interior ? ' · ' + (town || 'ville à indiquer') : '');
+                }
+            }
+            city.addEventListener('input', showCity);
+            city.addEventListener('blur', () => {
+                const known = knownTown(city.value.trim());
+                if (known) city.value = known;
+                showCity();
+            });
+
+            let rendered = false;
             select.addEventListener('change', render);
             render();
+            rendered = true;
+
+            // Quantities changed here, without leaving the page (the details typed in the form stay): − / + and the bin
+            // change the cart, then "Votre commande" is drawn again; an emptied cart goes home.
+            const token = document.querySelector('form[action="{{ route('checkout.store') }}"] input[name="_token"]').value;
+            const headers = { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' };
+            const change = async (button, method, body) => {
+                const box = button.closest('[data-checkout-summary]');
+                box.classList.add('is-busy');
+                try {
+                    const response = await fetch(button.dataset.checkoutQty || button.dataset.checkoutRemove, { method, headers, credentials: 'same-origin', body: JSON.stringify(body) });
+                    const answer = response.ok ? await response.json() : {};
+                    if (answer.redirect) {
+                        window.location.assign(answer.redirect);
+                        return;
+                    }
+                    const fresh = await fetch(@json(route('checkout.summary')), { headers: { Accept: 'text/html' }, credentials: 'same-origin', cache: 'no-store' });
+                    box.outerHTML = await fresh.text();
+                    render();
+                    if (answer.message && window.kovaFlash) window.kovaFlash(answer.message, 'info');
+                } catch (error) {
+                    window.location.reload();
+                }
+            };
+            document.querySelector('.kova-summary').addEventListener('click', (event) => {
+                const quantity = event.target.closest('[data-checkout-qty]');
+                const remove = event.target.closest('[data-checkout-remove]');
+                if (quantity && !quantity.disabled) change(quantity, 'PATCH', { quantity: Number(quantity.dataset.quantity) });
+                if (remove) change(remove, 'DELETE', {});
+            });
 
             document.querySelector('[data-saved-address]')?.addEventListener('change', (event) => {
                 const option = event.target.selectedOptions[0];

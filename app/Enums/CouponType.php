@@ -18,7 +18,7 @@ enum CouponType: string implements HasLabel
         return match ($this) {
             self::Fixed => 'Montant fixe',
             self::Percentage => 'Pourcentage',
-            self::FreeShipping => 'Livraison offerte',
+            self::FreeShipping => 'Livraison gratuite',
         };
     }
 }

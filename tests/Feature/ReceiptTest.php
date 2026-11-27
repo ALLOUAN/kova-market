@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Notifications\OrderUpdateForCustomer;
 use App\Services\Cart\CartManager;
 use App\Services\Orders\OrderReceipt;
+use App\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -95,6 +96,41 @@ class ReceiptTest extends TestCase
 
         $this->actingAs($user)->get(route('account.orders.show', $order))->assertSee('href="'.route('orders.receipt', $order).'"', false);
         $this->get(route('orders.receipt', $order))->assertOk();
+    }
+
+    public function test_each_receipt_carries_a_qr_code_that_proves_it_is_genuine(): void
+    {
+        $order = $this->placeOrder();
+        $receipt = app(OrderReceipt::class);
+        $code = $receipt->verificationCode($order);
+
+        $this->assertMatchesRegularExpression('/^[0-9A-F]{5}-[0-9A-F]{5}$/', $code);
+        $this->assertSame($code, $receipt->verificationCode($order->fresh()));
+        $html = $receipt->html($order);
+        $this->assertStringContainsString('data:image/png;base64,', $html);
+        $this->assertStringContainsString($code, $html);
+        $this->assertStringContainsString('Reçu authentique ?', $html);
+
+        // The QR code opens the check page: genuine, with the order's essentials and nothing private.
+        $this->get($receipt->verificationUrl($order))->assertOk()
+            ->assertSeeText('Reçu authentique')
+            ->assertSeeText($order->number)
+            ->assertSeeText(Money::format($order->total))
+            ->assertSeeText('Koffi Y.')
+            ->assertDontSeeText('Yao')
+            ->assertDontSeeText('07 01 02');
+
+        // Typed by hand, lower case and without the dash: still recognised.
+        $this->get(route('receipts.verify', ['numero' => strtolower($order->number), 'code' => strtolower(str_replace('-', '', $code))]))
+            ->assertOk()->assertSeeText('Reçu authentique');
+
+        // A made-up code, or an order that does not exist: not recognised.
+        $this->get(route('receipts.verify', ['numero' => $order->number, 'code' => 'AAAAA-BBBBB']))->assertOk()->assertSeeText('Reçu non reconnu')->assertDontSeeText('Reçu authentique');
+        $this->get(route('receipts.verify', ['numero' => 'KM-000000-9999', 'code' => $code]))->assertOk()->assertSeeText('Reçu non reconnu');
+        $this->get(route('receipts.verify'))->assertOk()->assertSeeText('Scannez le code QR');
+
+        // The order slip of the back-office carries the same code.
+        $this->assertStringContainsString($code, view('pdf.order-slip', ['order' => $order->load('items')])->render());
     }
 
     /**

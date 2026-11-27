@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GoesToTrash;
 use App\Models\Concerns\RedirectsOldSlugs;
 use Database\Factories\BrandFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -17,6 +18,18 @@ use Spatie\Activitylog\Support\LogOptions;
 #[Fillable(['name', 'slug', 'logo', 'promo_label', 'is_visible', 'position', 'meta_title', 'meta_description'])]
 class Brand extends Model
 {
+    use GoesToTrash;
+
+    /**
+     * Set aside while in the back-office "Corbeille", so that a new record can take it.
+     *
+     * @return array<string, int>
+     */
+    protected static function trashUniqueColumns(): array
+    {
+        return ['slug' => 255];
+    }
+
     /** @use HasFactory<BrandFactory> */
     use HasFactory, LogsActivity, RedirectsOldSlugs;
 

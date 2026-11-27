@@ -15,7 +15,7 @@ test('un visiteur crée son compte par téléphone et retrouve son espace client
 
     // The new customer lands straight on the account dashboard, welcomed.
     await expect(page).toHaveURL(/\/compte$/);
-    await expect(page.getByText('votre compte est créé')).toBeVisible();
+    await expect(page.getByText('votre compte est créé').filter({ visible: true })).toBeVisible();
     await expect(page.locator('#profile_name')).toHaveValue('Yao Kouassi');
 });
 

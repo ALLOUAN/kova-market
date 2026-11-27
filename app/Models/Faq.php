@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GoesToTrash;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,6 +16,7 @@ use Spatie\Activitylog\Support\LogOptions;
 #[Fillable(['topic', 'question', 'answer', 'position', 'is_published'])]
 class Faq extends Model
 {
+    use GoesToTrash;
     use LogsActivity;
 
     public function getActivitylogOptions(): LogOptions

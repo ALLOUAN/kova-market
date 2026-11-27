@@ -25,18 +25,76 @@ class Analytics
 
     private const FLASH = 'analytics_events';
 
+    /** The cart content last reported as "begin_checkout" in the session; forgotten once the order is placed. */
+    public const CHECKOUT_KEY = 'analytics_checkout';
+
     public function __construct(private MetaConversions $conversions) {}
 
     /**
-     * @return array{ga4: ?string, meta: ?string, tiktok: ?string}
+     * Advertising pixels kept as lists in the settings (Paramètres › Audience), beside the main Meta and TikTok
+     * pixels: the extra Meta and TikTok pixels (another page, an agency), Snapchat, Pinterest and Google Ads.
+     */
+    public const PIXEL_LISTS = ['meta_pixel_more', 'tiktok_pixel_more', 'snapchat_pixels', 'pinterest_tags', 'google_ads'];
+
+    /**
+     * Every tracker the page loads after consent. Meta and TikTok: the main pixel first (the one Meta's Conversions
+     * API also feeds), then the others; Google Ads: "AW-…" accounts, each with the label of its purchase conversion.
+     *
+     * @return array{ga4: ?string, meta: list<string>, tiktok: list<string>, snapchat: list<string>, pinterest: list<string>, google_ads: list<array{id: string, label: ?string}>}
      */
     public function trackers(): array
     {
         return [
             'ga4' => Setting::get('analytics.ga4_id') ?: null,
-            'meta' => Setting::get('analytics.meta_pixel_id') ?: null,
-            'tiktok' => Setting::get('analytics.tiktok_pixel_id') ?: null,
+            'meta' => self::ids([Setting::get('analytics.meta_pixel_id'), ...self::pixelList('meta_pixel_more')]),
+            'tiktok' => self::ids([Setting::get('analytics.tiktok_pixel_id'), ...self::pixelList('tiktok_pixel_more')]),
+            'snapchat' => self::pixelList('snapchat_pixels'),
+            'pinterest' => self::pixelList('pinterest_tags'),
+            'google_ads' => collect(self::pixelList('google_ads'))
+                ->map(function (string $entry): array {
+                    [$id, $label] = array_pad(explode('/', $entry, 2), 2, null);
+
+                    return ['id' => strtoupper($id), 'label' => filled($label) ? $label : null];
+                })
+                ->unique('id')->values()->all(),
         ];
+    }
+
+    /**
+     * One of the PIXEL_LISTS, as typed in the back-office (a JSON list).
+     *
+     * @return list<string>
+     */
+    public static function pixelList(string $key): array
+    {
+        $typed = json_decode((string) Setting::get("analytics.{$key}"), true);
+
+        return self::ids(is_array($typed) ? $typed : []);
+    }
+
+    /**
+     * @param  array<mixed>  $ids
+     * @return list<string>
+     */
+    private static function ids(array $ids): array
+    {
+        return array_values(array_unique(array_filter(array_map(fn ($id) => trim((string) $id), $ids), 'filled')));
+    }
+
+    /**
+     * The names of the services in use, for the settings' header band.
+     *
+     * @return list<string>
+     */
+    public function trackerNames(): array
+    {
+        $trackers = $this->trackers();
+        $names = ['ga4' => 'Google Analytics', 'meta' => 'Meta', 'tiktok' => 'TikTok', 'snapchat' => 'Snapchat', 'pinterest' => 'Pinterest', 'google_ads' => 'Google Ads'];
+
+        return collect($names)
+            ->filter(fn (string $name, string $key) => filled($trackers[$key]))
+            ->map(fn (string $name, string $key) => is_array($trackers[$key]) && count($trackers[$key]) > 1 ? $name.' ×'.count($trackers[$key]) : $name)
+            ->values()->all();
     }
 
     public function enabled(): bool
@@ -77,14 +135,36 @@ class Analytics
         return Setting::get('analytics.search_console_token') ?: null;
     }
 
+    /** Meta's domain verification code (Paramètres › Audience): the "facebook-domain-verification" tag. */
+    public function facebookDomainToken(): ?string
+    {
+        return Setting::get('analytics.facebook_domain_token') ?: null;
+    }
+
+    /**
+     * The page view of the page being rendered: its id, given to the pixel's "PageView", and its copy sent by the
+     * server (Conversions API, consent only) with the same id, so that Meta counts it once.
+     */
+    public function pageView(): ?string
+    {
+        if (! $this->enabled()) {
+            return null;
+        }
+
+        $id = 'page-'.Str::uuid();
+        $this->conversions->send('page_view', [], $id, request());
+
+        return $id;
+    }
+
     /**
      * Adds an event to the page being rendered.
      *
      * @param  array<string, mixed>  $params
      */
-    public function track(string $name, array $params): void
+    public function track(string $name, array $params, ?string $id = null, bool $toServer = true): void
     {
-        $event = $this->event($name, $params);
+        $event = $this->event($name, $params, $id, $toServer);
 
         // Kept on the request itself, so an instance outliving a request (tests, workers) never mixes pages.
         request()->attributes->set(self::FLASH, [...request()->attributes->get(self::FLASH, []), $event]);
@@ -291,7 +371,23 @@ class Analytics
             ->map(fn (CartLine $line) => $this->item($line->product, $line->variant, $line->quantity))
             ->values()->all();
 
-        $this->track('begin_checkout', [...$this->value($items), 'coupon' => $summary->couponApplies() ? $summary->coupon->code : null]);
+        if ($items === []) {
+            return;
+        }
+
+        $params = [...$this->value($items), 'coupon' => $summary->couponApplies() ? $summary->coupon->code : null];
+
+        // Once per cart content: a reload of the order form, or its return after a field error, is not a new
+        // checkout. A changed cart (another product, quantity or code) is. The id follows the content, so that Meta
+        // merges the copies of the same checkout too.
+        $fingerprint = substr(hash('sha256', json_encode([$params['value'], $params['coupon'], array_map(fn (array $item) => [$item['item_id'], $item['quantity']], $items)])), 0, 20);
+
+        if (session()->get(self::CHECKOUT_KEY) === $fingerprint) {
+            return;
+        }
+
+        session()->put(self::CHECKOUT_KEY, $fingerprint);
+        $this->track('begin_checkout', $params, 'checkout-'.$fingerprint);
     }
 
     /**
@@ -299,11 +395,29 @@ class Analytics
      */
     public function purchase(Order $order): void
     {
-        if (! $this->enabled()) {
+        // Once per order, kept on the order itself (not in the session): coming back later, from another device or
+        // after logging in, shows the order without reporting it again.
+        if (! $this->enabled() || ! $order->claimPurchaseReport('purchase_shown_at')) {
             return;
         }
 
         $this->trackOnNextPage('purchase', self::purchaseParams($order), self::purchaseEventId($order), toServer: false);
+    }
+
+    /**
+     * The sale on the page being answered: the short page that takes an online payment on to CinetPay, so that the
+     * pixel hears of the order before the browser leaves the store. False when there is nothing to report (no
+     * tracker, or already reported).
+     */
+    public function purchaseOnThisPage(Order $order): bool
+    {
+        if (! $this->enabled() || ! $order->claimPurchaseReport('purchase_shown_at')) {
+            return false;
+        }
+
+        $this->track('purchase', self::purchaseParams($order), self::purchaseEventId($order), toServer: false);
+
+        return true;
     }
 
     /** The same for the browser and the server, so that Meta counts the sale once. */

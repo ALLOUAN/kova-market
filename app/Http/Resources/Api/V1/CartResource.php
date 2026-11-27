@@ -54,7 +54,7 @@ class CartResource extends JsonResource
             'discount' => $summary->discount,
             'commune' => $summary->commune ? CommuneResource::make($summary->commune) : null,
             'shipping_fee' => $summary->shippingFee,
-            'free_shipping' => $summary->freeShipping || $summary->hasFreeShippingCoupon(),
+            'free_shipping' => $summary->deliveryIsFree(),
             'missing_for_free_shipping' => $summary->missingForFreeShipping(),
             'minimum_order' => $summary->minimumOrder,
             'missing_for_minimum' => $summary->missingForMinimum(),

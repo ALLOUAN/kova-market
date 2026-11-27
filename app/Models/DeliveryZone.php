@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DeliveryMode;
+use App\Models\Concerns\GoesToTrash;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,7 @@ use Spatie\Activitylog\Support\LogOptions;
 #[Fillable(['name', 'fee', 'min_order', 'free_shipping_threshold', 'delay_label', 'delivery_days', 'delivery_mode', 'is_active', 'position'])]
 class DeliveryZone extends Model
 {
+    use GoesToTrash;
     use LogsActivity;
 
     /** ISO weekdays, as stored in delivery_days. */
@@ -106,14 +108,14 @@ class DeliveryZone extends Model
 
     /**
      * The zone's conditions in one line for the customer, e.g. "Livraison le lundi et le jeudi · commande minimum
-     * 10 000 FCFA · offerte dès 50 000 FCFA"; null when there are none.
+     * 10 000 FCFA · gratuite dès 50 000 FCFA"; null when there are none.
      */
     public function conditionsLabel(): ?string
     {
         $parts = array_filter([
             ($days = $this->deliveryDaysLabel()) ? "Livraison le {$days}" : null,
             $this->min_order ? 'commande minimum '.Money::format($this->min_order) : null,
-            $this->free_shipping_threshold !== null ? 'livraison offerte dès '.Money::format($this->free_shipping_threshold) : null,
+            $this->free_shipping_threshold !== null ? 'livraison gratuite dès '.Money::format($this->free_shipping_threshold) : null,
         ]);
 
         return $parts ? ucfirst(implode(' · ', $parts)) : null;

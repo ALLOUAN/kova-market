@@ -79,7 +79,7 @@
                             <tr>
                                 <th scope="row">Livraison</th>
                                 @foreach ($products as $product)
-                                    <td>{{ $product->free_shipping ? 'Offerte' : 'Selon la commune' }}</td>
+                                    <td>{{ $product->free_shipping ? 'Gratuite' : 'Selon la commune' }}</td>
                                 @endforeach
                             </tr>
                             <tr>

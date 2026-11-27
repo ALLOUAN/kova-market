@@ -33,7 +33,7 @@ class ListDeliveryZones extends ListRecords
             'all' => Tab::make('Toutes'),
             'active' => Tab::make('Actives')->modifyQueryUsing(fn (Builder $query) => $query->where('is_active', true)),
             'inactive' => Tab::make('Désactivées')->modifyQueryUsing(fn (Builder $query) => $query->where('is_active', false)),
-            'free_shipping' => Tab::make('Livraison offerte')->modifyQueryUsing(fn (Builder $query) => $query->whereNotNull('free_shipping_threshold')),
+            'free_shipping' => Tab::make('Livraison gratuite')->modifyQueryUsing(fn (Builder $query) => $query->whereNotNull('free_shipping_threshold')),
             'no_courier' => Tab::make('Sans livreur')->modifyQueryUsing(fn (Builder $query) => $query->where('is_active', true)->doesntHave('couriers')),
         ];
     }

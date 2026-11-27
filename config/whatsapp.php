@@ -25,6 +25,14 @@ return [
             'example' => ['Awa', 'KM-261001-0001', '45 000 FCFA', 'https://www.kova-market.com/commande/KM-261001-0001/recu'],
         ],
 
+        // To the team (Paramètres › Commandes › Notifications › numéros de l'équipe), at every new order.
+        'staff_new_order' => [
+            'name' => 'kova_nouvelle_commande_equipe',
+            'category' => 'UTILITY',
+            'body' => "🛒 Nouvelle commande {{1}} sur KOVA MARKET\n👤 Client : {{2}}\n💰 Montant : {{3}}\n📍 Livraison : {{4}}\n\nOuvrir la commande : {{5}}\nMerci de la traiter rapidement.",
+            'example' => ['KM-261120-0001', 'Awa Koné', '45 000 FCFA', 'Cocody', 'https://www.kova-market.com/admin/orders/1'],
+        ],
+
         'order_status' => [
             'name' => 'kova_suivi_commande',
             'category' => 'UTILITY',

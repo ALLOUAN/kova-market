@@ -68,8 +68,8 @@ class CatalogVisibilityAndVariantsTest extends TestCase
             ->selectTableRecords([$empty->getKey(), $stocked->getKey()])
             ->callAction(TestAction::make('deleteSelected')->table()->bulk());
 
-        $this->assertModelMissing($empty);
-        $this->assertModelExists($stocked);
+        $this->assertSoftDeleted($empty);
+        $this->assertNotSoftDeleted($stocked);
 
         [$hidden, $deleted] = Brand::factory()->count(2)->create();
         Livewire::test(ListBrands::class)
@@ -80,7 +80,7 @@ class CatalogVisibilityAndVariantsTest extends TestCase
 
         $this->assertFalse($hidden->fresh()->is_visible);
         $this->get(route('brands.show', $hidden))->assertNotFound();
-        $this->assertModelMissing($deleted);
+        $this->assertSoftDeleted($deleted);
     }
 
     public function test_a_product_without_stock_tracking_stays_on_sale_and_gets_its_stock_back(): void

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GoesToTrash;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,6 +16,18 @@ use Illuminate\Support\Str;
 #[Fillable(['email', 'source', 'token', 'subscribed_at', 'unsubscribed_at'])]
 class NewsletterSubscriber extends Model
 {
+    use GoesToTrash;
+
+    /**
+     * Set aside while in the back-office "Corbeille", so that a new record can take it.
+     *
+     * @return array<string, int>
+     */
+    protected static function trashUniqueColumns(): array
+    {
+        return ['email' => 255];
+    }
+
     /** Where the address was given => name in the back-office. */
     public const SOURCES = [
         'footer' => 'Pied de page',

@@ -14,6 +14,7 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Cart\CartManager;
+use App\Services\Storefront\Analytics;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -24,7 +25,7 @@ class AnalyticsTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const AD_DOMAINS = ['googletagmanager.com', 'google-analytics.com', 'connect.facebook.net', 'facebook.com/tr', 'analytics.tiktok.com'];
+    private const AD_DOMAINS = ['googletagmanager.com', 'google-analytics.com', 'connect.facebook.net', 'facebook.com/tr', 'analytics.tiktok.com', 'sc-static.net', 'pinimg.com', 'googleadservices.com'];
 
     public function test_without_any_tracker_the_banner_shows_by_default_and_nothing_is_tracked(): void
     {
@@ -77,7 +78,7 @@ class AnalyticsTest extends TestCase
             ->assertSee('data-cookie-settings', false);
 
         // The identifiers are on the page; the tracker scripts are only injected by analytics.js after "Accepter".
-        $this->assertSame(['G-TEST1234', '123456789012345', 'CTEST1234567890'], array_values(array_intersect_key($this->config($response), array_flip(['ga4', 'meta', 'tiktok']))));
+        $this->assertSame(['G-TEST1234', ['123456789012345'], ['CTEST1234567890']], array_values(array_intersect_key($this->config($response), array_flip(['ga4', 'meta', 'tiktok']))));
 
         foreach (self::AD_DOMAINS as $domain) {
             $this->assertStringNotContainsString($domain, $response->getContent(), "{$domain} is referenced by the page before consent.");
@@ -143,6 +144,61 @@ class AnalyticsTest extends TestCase
             ->assertHasNoFormErrors();
 
         $this->assertSame(['G-ABC123XYZ', 'CTEST1234567890'], [Setting::get('analytics.ga4_id'), Setting::get('analytics.tiktok_pixel_id')]);
+    }
+
+    public function test_several_pixels_per_network_are_set_in_the_store_settings_and_handed_to_the_page(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->actingAs(User::factory()->staff(Role::SuperAdmin)->create());
+
+        Livewire::test(Settings::class)
+            ->fillForm(['pixels' => [
+                'a' => ['network' => 'meta_pixel_more', 'id' => 'not-a-pixel'],
+                'b' => ['network' => 'google_ads', 'id' => '123456'],
+            ]])
+            ->call('save')
+            ->assertHasFormErrors(['pixels.a.id', 'pixels.b.id']);
+
+        // « Ajouter un pixel », as many times as needed, from any network.
+        Livewire::test(Settings::class)
+            ->fillForm([
+                'analytics.meta_pixel_id' => '123456789012345',
+                'pixels' => [
+                    'a' => ['network' => 'meta_pixel_more', 'id' => '1257883716146456'],
+                    'b' => ['network' => 'meta_pixel_more', 'id' => '123456789012345'],
+                    'c' => ['network' => 'tiktok_pixel_more', 'id' => 'CTEST1234567890'],
+                    'd' => ['network' => 'snapchat_pixels', 'id' => '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d'],
+                    'e' => ['network' => 'pinterest_tags', 'id' => '2612345678901'],
+                    'f' => ['network' => 'google_ads', 'id' => 'AW-123456789/AbCdEfGh123'],
+                    'g' => ['network' => 'google_ads', 'id' => 'aw-987654321'],
+                ],
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        // Kept, and listed again in the form.
+        $this->assertSame(['1257883716146456', '123456789012345'], json_decode(Setting::get('analytics.meta_pixel_more'), true));
+        $rows = collect(Livewire::test(Settings::class)->get('data.pixels'))->values();
+        $this->assertCount(7, $rows);
+        $this->assertSame(['network' => 'pinterest_tags', 'id' => '2612345678901'], $rows->firstWhere('network', 'pinterest_tags'));
+
+        $config = $this->config($this->get('/'));
+
+        // The main Meta pixel first, the same one typed twice only once.
+        $this->assertSame(['123456789012345', '1257883716146456'], $config['meta']);
+        $this->assertSame(['CTEST1234567890'], $config['tiktok']);
+        $this->assertSame(['1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d'], $config['snapchat']);
+        $this->assertSame(['2612345678901'], $config['pinterest']);
+        $this->assertSame([['id' => 'AW-123456789', 'label' => 'AbCdEfGh123'], ['id' => 'AW-987654321', 'label' => null]], $config['google_ads']);
+        $this->assertSame(['Meta ×2', 'TikTok', 'Snapchat', 'Pinterest', 'Google Ads ×2'], app(Analytics::class)->trackerNames());
+
+        // Every pixel is loaded by analytics.js, after consent.
+        $script = file_get_contents(public_path('assets/js/analytics.js'));
+        $this->assertStringContainsString("meta.forEach(function (id) { fbq('init', id); });", $script);
+        $this->assertStringContainsString('tiktok.forEach(function (id) { ttq.load(id); });', $script);
+        $this->assertStringContainsString("snaptr('init', id, {})", $script);
+        $this->assertStringContainsString("pintrk('load', id)", $script);
+        $this->assertStringContainsString("send_to: account.id + '/' + account.label", $script);
     }
 
     public function test_the_home_page_reports_its_selections_and_banners_and_marks_them_for_clicks(): void

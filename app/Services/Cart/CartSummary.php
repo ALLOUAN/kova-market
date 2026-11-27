@@ -6,12 +6,14 @@ use App\Enums\CouponType;
 use App\Models\Cart;
 use App\Models\Commune;
 use App\Models\Coupon;
+use App\Support\Money;
 use Illuminate\Support\Collection;
 
 /**
  * What the customer owes for a cart right now (F-044): current variant prices, unavailable lines left out,
- * promo code discount (F-042), delivery fee of the chosen commune (free above the threshold or with a
- * free-delivery code). Amounts in whole FCFA.
+ * promo code discount (F-042), delivery fee of the chosen commune. Delivery is free with a free-delivery code, when
+ * every product of the cart is « Livraison gratuite » (product setting), or above the free-delivery threshold; it is
+ * then shown as « Livraison gratuite » with its reason, and nothing is added to the total. Amounts in whole FCFA.
  */
 class CartSummary
 {
@@ -30,7 +32,31 @@ class CartSummary
         public readonly int $discount = 0,
         public readonly ?string $couponIssue = null,
         public readonly ?int $minimumOrder = null,
+        /** Every product of the cart is « Livraison gratuite » (product setting). */
+        public readonly bool $productsShipFree = false,
     ) {}
+
+    /**
+     * Delivery costs nothing, whatever the commune (code or products), or for the chosen one (threshold reached).
+     */
+    public function deliveryIsFree(): bool
+    {
+        return $this->hasFreeShippingCoupon() || $this->productsShipFree || $this->shippingFee === 0;
+    }
+
+    /**
+     * Why delivery is free, said to the customer; null while it is to pay (or not known yet).
+     */
+    public function freeDeliveryReason(): ?string
+    {
+        return match (true) {
+            $this->hasFreeShippingCoupon() => 'Livraison gratuite avec le code '.$this->coupon->code.'.',
+            $this->productsShipFree => 'Livraison gratuite sur '.($this->lines->count() > 1 ? 'ces produits.' : 'ce produit.'),
+            $this->shippingFee === 0 && $this->freeShippingThreshold !== null => 'Livraison gratuite dès '.Money::format($this->freeShippingThreshold).' d’achats.',
+            $this->shippingFee === 0 => 'Livraison gratuite.',
+            default => null,
+        };
+    }
 
     /**
      * Goods still to add to reach the minimum order of the chosen zone; null when there is none or it is reached.
@@ -80,7 +106,7 @@ class CartSummary
      */
     public function missingForFreeShipping(): ?int
     {
-        if ($this->hasFreeShippingCoupon() || $this->freeShippingThreshold === null || $this->subtotal >= $this->freeShippingThreshold) {
+        if ($this->hasFreeShippingCoupon() || $this->productsShipFree || $this->freeShippingThreshold === null || $this->subtotal >= $this->freeShippingThreshold) {
             return null;
         }
 

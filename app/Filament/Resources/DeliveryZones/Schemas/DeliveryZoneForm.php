@@ -65,7 +65,7 @@ class DeliveryZoneForm
                             ->suffix('FCFA')
                             ->helperText('Montant d’articles en dessous duquel la commande est refusée pour cette zone. Vide : aucun minimum.'),
                         TextInput::make('free_shipping_threshold')
-                            ->label('Livraison offerte dès')
+                            ->label('Livraison gratuite dès')
                             ->integer()
                             ->minValue(0)
                             ->suffix('FCFA')

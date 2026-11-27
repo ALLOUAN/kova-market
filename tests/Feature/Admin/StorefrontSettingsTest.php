@@ -39,7 +39,7 @@ class StorefrontSettingsTest extends TestCase
             ->fillForm([
                 'identity.name' => 'Kova Shop',
                 'identity.about' => 'Votre boutique de quartier, en ligne.',
-                'announcements.trending' => ['Livraison offerte ce week-end'],
+                'announcements.trending' => ['Livraison gratuite ce week-end'],
                 'search.popular' => ['Casques', 'Enceintes'],
                 'product_card.shipping_delay' => 'Livré le jour même à Cocody',
             ])
@@ -53,7 +53,7 @@ class StorefrontSettingsTest extends TestCase
             ->assertOk()
             ->assertSee('<title>Kova Shop | Achat en ligne à Abidjan, livraison en Côte d’Ivoire</title>', false)
             ->assertSeeText('Votre boutique de quartier, en ligne.')
-            ->assertSeeText('Livraison offerte ce week-end')
+            ->assertSeeText('Livraison gratuite ce week-end')
             ->assertSee('href="'.e(route('shop.index', ['q' => 'Enceintes'])).'"', false)
             ->assertDontSeeText('Paiement à la livraison disponible');
     }

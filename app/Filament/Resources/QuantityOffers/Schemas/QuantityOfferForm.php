@@ -33,16 +33,20 @@ class QuantityOfferForm
                             ->maxLength(80),
                         Repeater::make('tiers')
                             ->label('Paliers')
-                            ->helperText('À partir de quelle quantité, et quelle remise sur chaque article. « 1 article » au prix normal est toujours proposé en premier.')
+                            ->helperText('À partir de quelle quantité, et quelle remise. « En FCFA sur le total » : une remise unique sur le montant du palier (2 × 10 000 − 2 000 = 18 000 FCFA). « En FCFA par article » : retirée de chaque article (2 × 8 000 = 16 000 FCFA). « 1 article » au prix normal est toujours proposé en premier.')
                             ->schema([
                                 TextInput::make('quantity')->label('À partir de')->integer()->minValue(2)->maxValue(99)->suffix('articles')->required(),
-                                Select::make('type')->label('Remise')->options([QuantityOffer::PERCENT => 'En %', QuantityOffer::AMOUNT => 'En FCFA par article'])->default(QuantityOffer::PERCENT)->selectablePlaceholder(false)->required()->live(),
+                                Select::make('type')->label('Remise')->options([
+                                    QuantityOffer::PERCENT => 'En %',
+                                    QuantityOffer::AMOUNT_TOTAL => 'En FCFA sur le total',
+                                    QuantityOffer::AMOUNT => 'En FCFA par article',
+                                ])->default(QuantityOffer::PERCENT)->selectablePlaceholder(false)->required()->live(),
                                 TextInput::make('value')
                                     ->label('Valeur')
                                     ->integer()
                                     ->minValue(1)
-                                    ->maxValue(fn (Get $get) => $get('type') === QuantityOffer::AMOUNT ? 10_000_000 : 90)
-                                    ->suffix(fn (Get $get) => $get('type') === QuantityOffer::AMOUNT ? 'FCFA' : '%')
+                                    ->maxValue(fn (Get $get) => $get('type') === QuantityOffer::PERCENT ? 90 : 10_000_000)
+                                    ->suffix(fn (Get $get) => $get('type') === QuantityOffer::PERCENT ? '%' : 'FCFA')
                                     ->required(),
                                 TextInput::make('badge')->label('Badge (facultatif)')->placeholder('Le plus populaire')->maxLength(30),
                             ])

@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Cart\CartManager;
+use App\Services\Orders\OrderReceipt;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -45,7 +46,7 @@ class DeliveryZoneConditionsTest extends TestCase
         $this->addToCart(Product::factory()->create(['price' => 40000, 'stock' => 5]));
         $this->post('/panier/commune', ['commune_id' => $this->cocody->id]);
 
-        $this->get('/panier')->assertSeeText('Offerte');
+        $this->get('/panier')->assertSeeText('Livraison gratuite');
         $this->placeOrder();
 
         $this->assertSame([0, 40000], [Order::sole()->shipping_fee, Order::sole()->total]);
@@ -71,7 +72,7 @@ class DeliveryZoneConditionsTest extends TestCase
         $this->get('/panier')
             ->assertSeeText('Commande minimum pour Bingerville')
             ->assertSeeText("Ajoutez encore 10\u{00A0}000\u{00A0}FCFA d’articles.")
-            ->assertSee('class="rbt-btn w-100 mt--16" disabled>Commander', false);
+            ->assertSee('class="rbt-btn w-100 mt--16 kova-summary__submit" disabled>Commander', false);
         $this->get('/commande')->assertRedirect('/panier');
 
         $this->placeOrder()->assertRedirect('/panier')
@@ -95,7 +96,7 @@ class DeliveryZoneConditionsTest extends TestCase
 
         $this->assertSame([1, 3, 5], $this->zone->deliveryDays());
         $this->assertSame('lundi, mercredi et vendredi', $this->zone->deliveryDaysLabel());
-        $this->assertSame("Livraison le lundi, mercredi et vendredi · commande minimum 10\u{00A0}000\u{00A0}FCFA · livraison offerte dès 60\u{00A0}000\u{00A0}FCFA", $this->zone->conditionsLabel());
+        $this->assertSame("Livraison le lundi, mercredi et vendredi · commande minimum 10\u{00A0}000\u{00A0}FCFA · livraison gratuite dès 60\u{00A0}000\u{00A0}FCFA", $this->zone->conditionsLabel());
 
         $this->addToCart(Product::factory()->create(['price' => 20000, 'stock' => 5]));
         $this->post('/panier/commune', ['commune_id' => $this->cocody->id]);
@@ -123,6 +124,65 @@ class DeliveryZoneConditionsTest extends TestCase
 
         $zone = $this->zone->fresh();
         $this->assertSame([15000, 75000, [2, 4]], [$zone->min_order, $zone->free_shipping_threshold, $zone->deliveryDays()]);
+    }
+
+    public function test_paid_delivery_is_shown_and_added_to_the_total_at_every_step(): void
+    {
+        $this->addToCart(Product::factory()->create(['price' => 10000, 'stock' => 5, 'free_shipping' => false]));
+        $this->post('/panier/commune', ['commune_id' => $this->cocody->id]);
+
+        // Cart: the fee, and the total with it.
+        $this->get('/panier')->assertOk()
+            ->assertSeeText("2\u{00A0}000\u{00A0}FCFA")
+            ->assertSeeText("12\u{00A0}000\u{00A0}FCFA")
+            ->assertDontSeeText('Livraison gratuite');
+        // Order form: nothing free whatever the commune; the page adds the commune's fee.
+        $this->get('/commande')->assertOk()->assertSee('data-free-delivery="0"', false)->assertSee('data-fee="2000"', false);
+
+        $this->placeOrder()->assertRedirect();
+        $order = Order::sole();
+        $this->assertSame([2000, 12000], [$order->shipping_fee, $order->total]);
+        $this->get(route('checkout.confirmation', $order))->assertSeeText("2\u{00A0}000\u{00A0}FCFA")->assertDontSeeText('Livraison gratuite');
+    }
+
+    public function test_free_delivery_products_ship_free_and_say_so_at_every_step(): void
+    {
+        $this->addToCart(Product::factory()->create(['price' => 10000, 'stock' => 5, 'free_shipping' => true]));
+
+        // Free whatever the commune: said before it is even chosen.
+        $this->get('/panier')->assertOk()->assertSeeText('Livraison gratuite')->assertSeeText('Livraison gratuite sur ce produit.');
+        $this->get('/commande')->assertOk()->assertSee('data-free-delivery="1"', false)->assertSeeText('Livraison gratuite sur ce produit.');
+
+        $this->post('/panier/commune', ['commune_id' => $this->cocody->id]);
+        $this->get('/panier')->assertSeeText('Livraison gratuite')->assertSeeText("10\u{00A0}000\u{00A0}FCFA")->assertDontSeeText("12\u{00A0}000\u{00A0}FCFA");
+
+        $this->placeOrder()->assertRedirect();
+        $order = Order::sole();
+        $this->assertSame([0, 10000], [$order->shipping_fee, $order->total]);
+        $this->get(route('checkout.confirmation', $order))->assertSeeText('Livraison gratuite');
+        $this->assertStringContainsString('Livraison gratuite', app(OrderReceipt::class)->html($order));
+    }
+
+    public function test_one_paid_product_in_the_cart_and_the_zone_fee_applies(): void
+    {
+        $this->addToCart(Product::factory()->create(['price' => 10000, 'stock' => 5, 'free_shipping' => true]));
+        $this->addToCart(Product::factory()->create(['price' => 5000, 'stock' => 5, 'free_shipping' => false]));
+        $this->post('/panier/commune', ['commune_id' => $this->cocody->id]);
+
+        $this->get('/panier')->assertSeeText("2\u{00A0}000\u{00A0}FCFA")->assertDontSeeText('Livraison gratuite sur');
+        $this->placeOrder()->assertRedirect();
+        $this->assertSame([2000, 17000], [Order::sole()->shipping_fee, Order::sole()->total]);
+    }
+
+    public function test_the_threshold_reached_says_why_delivery_is_free(): void
+    {
+        $this->zone->update(['free_shipping_threshold' => 30000]);
+        $this->addToCart(Product::factory()->create(['price' => 40000, 'stock' => 5, 'free_shipping' => false]));
+        $this->post('/panier/commune', ['commune_id' => $this->cocody->id]);
+
+        $this->get('/panier')->assertSeeText('Livraison gratuite')->assertSeeText("Livraison gratuite dès 30\u{00A0}000\u{00A0}FCFA d’achats.");
+        $this->placeOrder()->assertRedirect();
+        $this->assertSame([0, 40000], [Order::sole()->shipping_fee, Order::sole()->total]);
     }
 
     private function placeOrder(): TestResponse

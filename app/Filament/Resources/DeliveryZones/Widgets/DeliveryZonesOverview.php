@@ -36,7 +36,7 @@ class DeliveryZonesOverview extends ListHeroWidget
                     'heroicon-o-map-pin', 'orange'),
                 self::kpi('Frais de livraison', $zones > 0 ? ($minFee === $maxFee ? Money::format($minFee) : Money::format($minFee).' – '.Money::format($maxFee)) : '—', 'Du moins cher au plus cher',
                     'heroicon-o-banknotes', 'gold', null, money: true),
-                self::kpi('Livraison offerte', (string) $free, 'Zone(s) avec un seuil de gratuité',
+                self::kpi('Livraison gratuite', (string) $free, 'Zone(s) avec un seuil de gratuité',
                     'heroicon-o-gift', 'green', $tab('free_shipping')),
                 self::kpi('Sans livreur', (string) $noCourier, $noCourier > 0 ? 'Attribuez-leur un livreur' : 'Toutes ont un livreur',
                     'heroicon-o-exclamation-triangle', $noCourier > 0 ? 'red' : 'green', $tab('no_courier'), $noCourier > 0 ? 'red' : null),

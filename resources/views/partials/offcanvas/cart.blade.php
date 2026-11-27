@@ -67,15 +67,7 @@
                 @endif
                 <div class="rbt-cart-subttotal">
                     <p>Livraison</p>
-                    <p class="price">
-                        @if ($cartSummary->shippingFee === null)
-                            Selon votre commune
-                        @elseif ($cartSummary->shippingFee === 0)
-                            Offerte
-                        @else
-                            @money($cartSummary->shippingFee)
-                        @endif
-                    </p>
+                    <p class="price"><x-delivery-fee :fee="$cartSummary->shippingFee" :free="$cartSummary->deliveryIsFree()" pending="Selon votre commune" /></p>
                 </div>
                 <hr class="mb--0">
                 <div class="rbt-cart-subttotal">
@@ -84,8 +76,8 @@
                 </div>
                 @if ($missing = $cartSummary->missingForFreeShipping())
                     <div class="offer-progress-area">
-                        <p class="offer-text">Plus que <strong>@money($missing)</strong> pour la <strong>livraison offerte</strong></p>
-                        <div class="progress" role="progressbar" aria-label="Progression vers la livraison offerte" aria-valuenow="{{ intdiv($cartSummary->subtotal * 100, $cartSummary->freeShippingThreshold) }}" aria-valuemin="0" aria-valuemax="100">
+                        <p class="offer-text">Plus que <strong>@money($missing)</strong> pour la <strong>livraison gratuite</strong></p>
+                        <div class="progress" role="progressbar" aria-label="Progression vers la livraison gratuite" aria-valuenow="{{ intdiv($cartSummary->subtotal * 100, $cartSummary->freeShippingThreshold) }}" aria-valuemin="0" aria-valuemax="100">
                             <div class="progress-bar" style="width: {{ intdiv($cartSummary->subtotal * 100, $cartSummary->freeShippingThreshold) }}%"></div>
                         </div>
                     </div>

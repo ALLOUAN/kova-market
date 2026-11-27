@@ -89,4 +89,12 @@ return [
         'secret_key' => env('TURNSTILE_SECRET_KEY'),
     ],
 
+    // Notifications on the team's phones and computers (Web Push, App\Services\Push\WebPush): the VAPID key pair,
+    // made once by `php artisan push:vapid`. Changing it unsubscribes every device.
+    'webpush' => [
+        'public_key' => env('VAPID_PUBLIC_KEY'),
+        'private_key' => env('VAPID_PRIVATE_KEY'),
+        'subject' => env('VAPID_SUBJECT', 'mailto:'.env('MAIL_FROM_ADDRESS', 'contact@kova-market.com')),
+    ],
+
 ];

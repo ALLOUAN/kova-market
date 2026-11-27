@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\BannerPlacement;
+use App\Models\Concerns\GoesToTrash;
+use App\Services\Catalog\ProductOffers;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,6 +22,7 @@ use Spatie\Activitylog\Support\LogOptions;
 ])]
 class Banner extends Model
 {
+    use GoesToTrash;
     use LogsActivity;
 
     public const DEFAULT_BUTTON = 'Acheter maintenant';
@@ -94,6 +97,13 @@ class Banner extends Model
                 'badge' => $onSite && $product->isOnSale() ? '-'.$product->discountPercentage().' %' : null,
                 'url' => filled($this->url) ? $this->url : ($onSite ? $product->url() : null),
             ];
+
+            // Its button, as the cards' "Acheter": a plain product (no offer, promotion or variant, in stock) is bought
+            // at once, straight to the order form; otherwise its page opens (the url above). A link typed on the
+            // banner stays its own.
+            $variant = $onSite && blank($this->url) ? $product->defaultVariant : null;
+            $plain = $variant && $variant->stock > 0 && ! app(ProductOffers::class)->goesThroughCart($variant);
+            $banner['buy_product_id'] = $plain ? $product->id : null;
         }
 
         return $banner;

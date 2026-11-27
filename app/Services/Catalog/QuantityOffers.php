@@ -63,52 +63,95 @@ class QuantityOffers
         return collect($tiers)->filter(fn (array $tier) => $quantity >= $tier['quantity'])->last();
     }
 
+    /**
+     * The price of one article on a line of this quantity: shown in the cart and kept on the order line. With a
+     * discount on the whole line it is the line total shared out (rounded); the line total is what is paid.
+     */
     public function unitPrice(ProductVariant $variant, int $quantity): int
     {
         $price = $variant->currentPrice();
         $tier = $this->tierFor($variant->product, $quantity);
 
-        return $tier === null ? $price : self::apply($price, $tier);
+        return $tier === null ? $price : self::unitPriceFor($price, $quantity, $tier);
+    }
+
+    /**
+     * What a line of this quantity costs, its offer applied: the amount the cart shows and the order records.
+     */
+    public function lineTotal(ProductVariant $variant, int $quantity): int
+    {
+        $price = $variant->currentPrice();
+        $tier = $this->tierFor($variant->product, $quantity);
+
+        return $tier === null ? $variant->product->saleQuantity()->lineTotal($price, $quantity) : self::totalFor($price, $quantity, $tier);
+    }
+
+    /**
+     * The line total at a given unit price once a tier is reached:
+     * - "amount_total": the amount off the whole line, once (2 × 10 000 − 2 000 = 18 000);
+     * - "amount": the amount off each article (2 × (10 000 − 2 000) = 16 000);
+     * - "percent": the rate off each article.
+     *
+     * @param  array{type: string, value: int}  $tier
+     */
+    public static function totalFor(int $price, int $quantity, array $tier): int
+    {
+        return match ($tier['type']) {
+            QuantityOffer::AMOUNT_TOTAL => max(0, $price * $quantity - $tier['value']),
+            QuantityOffer::AMOUNT => max(0, $price - $tier['value']) * $quantity,
+            default => (int) round($price * (100 - min(100, $tier['value'])) / 100) * $quantity,
+        };
     }
 
     /**
      * @param  array{type: string, value: int}  $tier
      */
-    public static function apply(int $price, array $tier): int
+    public static function unitPriceFor(int $price, int $quantity, array $tier): int
     {
-        return $tier['type'] === QuantityOffer::AMOUNT
-            ? max(0, $price - $tier['value'])
-            : (int) round($price * (100 - min(100, $tier['value'])) / 100);
+        return (int) round(self::totalFor($price, max(1, $quantity), $tier) / max(1, $quantity));
     }
 
     /**
-     * "−10 %" or "−1 000 FCFA" on each article.
+     * "−10 %" or "−1 000 FCFA": the discount of a tier, short (carousel chips, stickers).
      *
      * @param  array{type: string, value: int}  $tier
      */
     public static function discountLabel(array $tier): string
     {
-        return $tier['type'] === QuantityOffer::AMOUNT ? '−'.Money::format($tier['value']) : '−'.$tier['value'].' %';
+        return $tier['type'] === QuantityOffer::PERCENT ? '−'.$tier['value'].' %' : '−'.Money::format($tier['value']);
+    }
+
+    /**
+     * The discount of a tier in words: "Réduction totale : −2 000 FCFA", "−2 000 FCFA sur chaque article", "−10 % sur
+     * chaque article".
+     *
+     * @param  array{type: string, value: int}  $tier
+     */
+    public static function discountText(array $tier): string
+    {
+        return $tier['type'] === QuantityOffer::AMOUNT_TOTAL
+            ? 'Réduction totale : '.self::discountLabel($tier)
+            : self::discountLabel($tier).' sur chaque article';
     }
 
     /**
      * The choices shown on the product page: one article at the normal price, then each tier, priced for this variant.
      *
-     * @return list<array{quantity: int, unit_price: int, total: int, saving: ?string, badge: ?string}>
+     * @return list<array{quantity: int, unit_price: int, total: int, regular: int, saving: ?string, saving_text: ?string, badge: ?string}>
      */
     public function choices(Product $product, ProductVariant $variant): array
     {
         $offer = $this->offerFor($product);
 
-        return $offer ? self::choicesFor($offer, $variant->currentPrice()) : [];
+        return $offer ? self::choicesFor($offer, $variant->currentPrice(), $variant->currentComparePrice()) : [];
     }
 
     /**
      * The choices of one offer at a given unit price: one article, then each tier.
      *
-     * @return list<array{quantity: int, unit_price: int, total: int, saving: ?string, badge: ?string}>
+     * @return list<array{quantity: int, unit_price: int, total: int, regular: int, saving: ?string, saving_text: ?string, badge: ?string}>
      */
-    public static function choicesFor(QuantityOffer $offer, int $price): array
+    public static function choicesFor(QuantityOffer $offer, int $price, ?int $comparePrice = null): array
     {
         $tiers = $offer->sortedTiers();
 
@@ -116,13 +159,19 @@ class QuantityOffers
             return [];
         }
 
+        // The crossed-out amount: the product's normal price (its "Prix barré" while a promotion runs, else its price)
+        // times the quantity; the offer comes off the selling price.
+        $normal = max($price, $comparePrice ?? 0);
+
         return [
-            ['quantity' => 1, 'unit_price' => $price, 'total' => $price, 'saving' => null, 'badge' => null],
+            ['quantity' => 1, 'unit_price' => $price, 'total' => $price, 'regular' => $normal, 'saving' => null, 'saving_text' => null, 'badge' => null],
             ...array_map(fn (array $tier) => [
                 'quantity' => $tier['quantity'],
-                'unit_price' => $unit = self::apply($price, $tier),
-                'total' => $unit * $tier['quantity'],
+                'unit_price' => self::unitPriceFor($price, $tier['quantity'], $tier),
+                'total' => self::totalFor($price, $tier['quantity'], $tier),
+                'regular' => $normal * $tier['quantity'],
                 'saving' => self::discountLabel($tier),
+                'saving_text' => self::discountText($tier),
                 'badge' => $tier['badge'],
             ], $tiers),
         ];

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CampaignStatus;
+use App\Models\Concerns\GoesToTrash;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,6 +18,7 @@ use Spatie\Activitylog\Support\LogOptions;
 #[Fillable(['subject', 'preheader', 'image', 'content', 'button_label', 'button_url', 'scheduled_at', 'created_by'])]
 class NewsletterCampaign extends Model
 {
+    use GoesToTrash;
     use LogsActivity;
 
     protected $attributes = [

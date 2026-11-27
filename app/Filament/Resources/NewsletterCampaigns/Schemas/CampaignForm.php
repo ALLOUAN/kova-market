@@ -28,7 +28,7 @@ class CampaignForm
                         TextInput::make('preheader')
                             ->label('Ligne d’aperçu')
                             ->maxLength(150)
-                            ->placeholder('Ex. : jusqu’à dimanche minuit, livraison offerte dès 50 000 FCFA')
+                            ->placeholder('Ex. : jusqu’à dimanche minuit, livraison gratuite dès 50 000 FCFA')
                             ->helperText('Affichée à côté de l’objet dans la boîte de réception, pas dans le message.'),
                         // JPEG or PNG on purpose: Outlook does not show WebP images.
                         FileUpload::make('image')

@@ -3,6 +3,8 @@
 namespace App\Services\Cart;
 
 use App\Enums\CouponType;
+use App\Models\BundleOffer;
+use App\Models\BundleOfferItem;
 use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Commune;
@@ -11,6 +13,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Catalog\BundleOffers;
 use App\Services\Promotions\CouponException;
 use App\Services\Promotions\CouponValidator;
 use Illuminate\Http\Request;
@@ -94,7 +97,8 @@ class CartManager
         }
 
         $cart = $this->currentOrCreate();
-        $item = $cart->items()->firstOrNew(['product_variant_id' => $variant->getKey()]);
+        // The product alone: never the line of a bundle.
+        $item = $cart->items()->whereNull('bundle_group')->firstOrNew(['product_variant_id' => $variant->getKey()]);
         // A bare "add" adds one step: one piece, or 250 g of a product sold by the kilo.
         $item->quantity = $this->cap(($item->exists ? $item->quantity : 0) + max($rules->step(), $quantity), $variant);
         $item->save();
@@ -102,6 +106,88 @@ class CartManager
         $this->touch($cart);
 
         return $item->quantity;
+    }
+
+    /**
+     * Adds a bundle: one line per product, in the chosen variants, sharing one group so that they are priced together.
+     * Returns the number of articles added.
+     *
+     * @param  array<int|string, int|string>  $variantIds  variant id by bundle item id (the default variant otherwise)
+     *
+     * @throws CartException
+     */
+    public function addBundle(BundleOffer $bundle, array $variantIds = []): int
+    {
+        $bundle = app(BundleOffers::class)->active()->firstWhere('id', $bundle->id)
+            ?? throw new CartException('Ce bundle n’est plus disponible.');
+
+        $lines = $bundle->items->map(function (BundleOfferItem $item) use ($bundle, $variantIds): array {
+            $wanted = $bundle->disable_variants ? null : ($variantIds[$item->id] ?? null);
+            $variant = ($wanted ? $item->product->variants->firstWhere('id', (int) $wanted) : null)
+                ?? $item->product->variants->firstWhere('is_default', true)
+                ?? $item->product->variants->first();
+
+            if ($variant === null || $variant->stock < $item->quantity) {
+                throw new CartException("Plus assez de « {$item->product->name} » en stock pour ce bundle.");
+            }
+
+            return [$variant, $item->quantity];
+        });
+
+        $cart = $this->currentOrCreate();
+        $group = (string) Str::uuid();
+
+        DB::transaction(fn () => $lines->each(fn (array $line) => $cart->items()->create([
+            'product_variant_id' => $line[0]->getKey(),
+            'bundle_offer_id' => $bundle->getKey(),
+            'bundle_group' => $group,
+            'quantity' => $line[1],
+        ])));
+
+        $this->touch($cart);
+
+        return (int) $lines->sum(fn (array $line) => $line[1]);
+    }
+
+    /**
+     * Another variant (size, colour…) of the same product for a line of the cart, chosen there: the quantity follows,
+     * capped to the new variant's stock, and joins the line already holding that variant if there is one. A bundle line
+     * keeps its variant. Returns the quantity kept.
+     *
+     * @throws CartException
+     */
+    public function changeVariant(CartItem $item, ProductVariant $variant): int
+    {
+        if ($item->bundle_group !== null || $variant->product_id !== $item->variant->product_id) {
+            throw new CartException('Cette option ne peut pas être choisie pour cet article.');
+        }
+
+        if ($variant->is($item->variant)) {
+            return $item->quantity;
+        }
+
+        if ($variant->stock === 0) {
+            throw new CartException('Cette option est épuisée.');
+        }
+
+        $kept = DB::transaction(function () use ($item, $variant): int {
+            $same = $item->cart->items()->whereNull('bundle_group')->where('product_variant_id', $variant->getKey())->first();
+
+            if ($same) {
+                $same->update(['quantity' => $this->cap($same->quantity + $item->quantity, $variant)]);
+                $item->delete();
+
+                return $same->quantity;
+            }
+
+            $item->update(['product_variant_id' => $variant->getKey(), 'quantity' => $this->cap($item->quantity, $variant)]);
+
+            return $item->quantity;
+        });
+
+        $this->touch($item->cart);
+
+        return $kept;
     }
 
     /**
@@ -115,6 +201,11 @@ class CartManager
             return 0;
         }
 
+        // A bundle line keeps the quantity of its bundle.
+        if ($item->bundle_group !== null) {
+            return $item->quantity;
+        }
+
         $item->update(['quantity' => $this->cap($quantity, $item->variant)]);
         $this->touch($item->cart);
 
@@ -123,7 +214,10 @@ class CartManager
 
     public function remove(CartItem $item): void
     {
-        $item->delete();
+        // A bundle goes as a whole: its lines alone would lose the bundle price anyway.
+        $item->bundle_group !== null
+            ? CartItem::query()->where('cart_id', $item->cart_id)->where('bundle_group', $item->bundle_group)->delete()
+            : $item->delete();
         $this->touch($item->cart);
     }
 
@@ -217,7 +311,14 @@ class CartManager
             }
 
             foreach ($guest->items()->with('variant')->get() as $item) {
-                $line = $owned->items()->firstOrNew(['product_variant_id' => $item->product_variant_id]);
+                // Bundle lines move as they are, their group kept.
+                if ($item->bundle_group !== null) {
+                    $item->update(['cart_id' => $owned->getKey()]);
+
+                    continue;
+                }
+
+                $line = $owned->items()->whereNull('bundle_group')->firstOrNew(['product_variant_id' => $item->product_variant_id]);
                 $line->quantity = $this->cap(($line->exists ? $line->quantity : 0) + $item->quantity, $item->variant);
                 $line->save();
             }
@@ -236,7 +337,9 @@ class CartManager
     public function summary(): CartSummary
     {
         $cart = $this->current();
-        $cart?->load(['items.variant.product.category', 'items.variant.attributeValues.attribute', 'commune.zone', 'coupon']);
+        $cart?->load(['items.variant.product.category', 'items.variant.attributeValues.attribute', 'items.bundleOffer', 'commune.zone', 'coupon']);
+        // Bundle lines are priced with the other lines of their bundle: each line reaches the cart already loaded.
+        $cart?->items->each(fn (CartItem $item) => $item->setRelation('cart', $cart));
 
         $lines = collect($cart?->items ?? [])->map(fn (CartItem $item) => new CartLine($item));
         $subtotal = $lines->sum(fn (CartLine $line) => $line->total());
@@ -259,6 +362,10 @@ class CartManager
         $threshold = filled($threshold) ? (int) $threshold : null;
         $free = $threshold !== null && $subtotal >= $threshold && $subtotal > 0;
         $freeByCoupon = $coupon !== null && $issue === null && $coupon->type === CouponType::FreeShipping;
+        // Every product ordered is « Livraison gratuite » (product setting): no delivery fee. One product without it, and
+        // the zone's fee applies (else any small free-delivery item would carry the whole cart).
+        $ordered = $lines->filter->available;
+        $productsShipFree = $ordered->isNotEmpty() && $ordered->every(fn (CartLine $line) => (bool) $line->product->free_shipping);
 
         return new CartSummary(
             cart: $cart,
@@ -266,13 +373,14 @@ class CartManager
             subtotal: $subtotal,
             commune: $commune,
             // No goods, no delivery: an emptied cart (after an order) keeps its commune but costs nothing.
-            shippingFee: $commune && $subtotal > 0 ? ($freeByCoupon ? 0 : $commune->zone->feeFor($subtotal)) : null,
+            shippingFee: $commune && $subtotal > 0 ? ($freeByCoupon || $productsShipFree ? 0 : $commune->zone->feeFor($subtotal)) : null,
             freeShipping: $free,
             freeShippingThreshold: $threshold,
             coupon: $coupon,
             discount: $discount,
             couponIssue: $issue,
             minimumOrder: $commune?->zone->min_order,
+            productsShipFree: $productsShipFree,
         );
     }
 

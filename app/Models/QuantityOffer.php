@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GoesToTrash;
 use Database\Factories\QuantityOfferFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -12,17 +13,23 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * Quantity offer ("Offres de quantité"): from a number of articles of the same product, each one costs less.
- * Tiers: [{quantity, type: "percent"|"amount", value, badge}]; prices are worked out by App\Services\Catalog\QuantityOffers.
+ * Tiers: [{quantity, type: "percent"|"amount_total"|"amount", value, badge}]; prices are worked out by App\Services\Catalog\QuantityOffers.
  */
 #[Fillable(['name', 'is_active', 'applies_to_all', 'tiers', 'starts_at', 'ends_at'])]
 class QuantityOffer extends Model
 {
+    use GoesToTrash;
+
     /** @use HasFactory<QuantityOfferFactory> */
     use HasFactory;
 
     public const PERCENT = 'percent';
 
+    /** An amount off each article of the line (explicitly "par article" in the back-office). */
     public const AMOUNT = 'amount';
+
+    /** An amount off the whole line once its tier is reached: 2 × 10 000 − 2 000 = 18 000 (the default for FCFA). */
+    public const AMOUNT_TOTAL = 'amount_total';
 
     /**
      * @return array<string, string>
@@ -64,7 +71,7 @@ class QuantityOffer extends Model
         return collect($this->tiers ?? [])
             ->map(fn (array $tier) => [
                 'quantity' => (int) ($tier['quantity'] ?? 0),
-                'type' => ($tier['type'] ?? self::PERCENT) === self::AMOUNT ? self::AMOUNT : self::PERCENT,
+                'type' => in_array($tier['type'] ?? null, [self::AMOUNT, self::AMOUNT_TOTAL], true) ? $tier['type'] : self::PERCENT,
                 'value' => (int) ($tier['value'] ?? 0),
                 'badge' => filled($tier['badge'] ?? null) ? (string) $tier['badge'] : null,
             ])

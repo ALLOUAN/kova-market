@@ -3,8 +3,10 @@
 namespace App\Services\Storefront;
 
 use App\Enums\SaleUnit;
+use App\Models\BundleOffer;
 use App\Models\Product;
 use App\Models\QuantityOffer;
+use App\Services\Catalog\BundleOffers;
 use App\Services\Catalog\QuantityOffers;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,7 +28,44 @@ class OfferSlides
      */
     public function slides(): array
     {
-        return array_slice([...$this->bundles(), ...$this->quantityOffers()], 0, self::MAX_SLIDES);
+        return array_slice([...$this->bundleOffers(), ...$this->bundles(), ...$this->quantityOffers()], 0, self::MAX_SLIDES);
+    }
+
+    /**
+     * Bundles of "Offres et bundles › Bundles" set to show on the home page: chosen on the page of their first product.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function bundleOffers(): array
+    {
+        $bundles = app(BundleOffers::class);
+
+        return $bundles->active()
+            ->filter(fn (BundleOffer $bundle) => $bundle->shows(BundleOffer::PLACEMENT_HOME) && filled($bundle->items->first()->product->image))
+            ->map(function (BundleOffer $bundle) use ($bundles): array {
+                $prices = $bundles->prices($bundle);
+                $first = $bundle->items->first()->product;
+
+                return [
+                    'kind' => 'bundle',
+                    'id' => 'bundle-'.$bundle->id,
+                    'placement' => 'offers',
+                    'subtitle' => 'Bundle',
+                    'title' => 'Achetez ensemble',
+                    'highlight' => Str::limit($bundle->title, 48),
+                    'tagline' => Str::limit($bundle->items->map(fn ($item) => ($item->quantity > 1 ? $item->quantity.' × ' : '').$item->product->name)->join(' + '), 90),
+                    'price' => $prices['total'],
+                    'compare_at_price' => $bundle->hide_compare_price ? null : $prices['regular'],
+                    'image' => $first->image,
+                    'product_photo' => true,
+                    'url' => $first->url(),
+                    'variant_id' => null,
+                    'saving_rate' => $prices['regular'] > 0 ? (int) round($prices['saving'] / $prices['regular'] * 100) : null,
+                    'button' => 'Voir le bundle',
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     /**
@@ -87,7 +126,9 @@ class OfferSlides
                 }
 
                 $price = $product->defaultVariant->currentPrice();
-                $unit = QuantityOffers::apply($price, $best);
+                // The normal price: the "Prix barré" of a promotion, else the price.
+                $compare = $product->defaultVariant->currentComparePrice();
+                $normal = max($price, $compare ?? 0);
 
                 return [
                     'id' => 'offre-'.$offer->id,
@@ -100,11 +141,11 @@ class OfferSlides
                         ? 'Sur tous les produits à la pièce'
                         : 'Sur '.Str::limit($product->name, 38).($offer->products->count() > 1 ? ' et '.($offer->products->count() - 1).' autre'.($offer->products->count() > 2 ? 's' : '') : ''),
                     // The showcase product bought at the best tier, against its normal price.
-                    'price' => $unit * $best['quantity'],
-                    'compare_at_price' => $price * $best['quantity'],
+                    'price' => QuantityOffers::totalFor($price, $best['quantity'], $best),
+                    'compare_at_price' => $normal * $best['quantity'],
                     'price_note' => $best['quantity'].' × '.$product->name,
                     // The offer's choices for this product, as on its page: 1 article, then each tier.
-                    'tiers' => QuantityOffers::choicesFor($offer, $price),
+                    'tiers' => QuantityOffers::choicesFor($offer, $price, $compare),
                     'tiers_product' => $product->name,
                     // One variant only: a tier adds straight to the cart; else the product page asks for the variant.
                     'tiers_variant_id' => $product->variants_count > 1 ? null : $product->defaultVariant->id,

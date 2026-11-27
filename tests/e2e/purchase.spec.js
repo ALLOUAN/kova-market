@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { buyNow, tick } from './support.js';
 
 test('un visiteur achète un produit en paiement à la livraison, puis suit sa commande', async ({ page }) => {
     await page.goto('/boutique');
@@ -6,21 +7,19 @@ test('un visiteur achète un produit en paiement à la livraison, puis suit sa c
     await page.goto(await page.getByRole('main').locator('.rbt-product-card .rbt-card-title a').first().getAttribute('href'));
     await expect(page).toHaveURL(/\/produit\//);
 
-    await page.getByRole('button', { name: 'Acheter maintenant' }).click();
-    await expect(page).toHaveURL(/\/panier$/);
-
-    // Choosing the commune reloads the cart with its delivery fee.
-    const commune = page.locator('#cart-commune');
-    const firstCommune = await commune.locator('option:not([value=""])').first().getAttribute('value');
-    await commune.selectOption(firstCommune);
-    await page.getByRole('main').getByRole('link', { name: 'Commander' }).click();
+    // To the order form (through the cart when the product has offers), where the commune sets the delivery fee.
+    await buyNow(page);
     await expect(page).toHaveURL(/\/commande$/);
+    const commune = page.locator('#commune_id');
+    await commune.selectOption(await commune.locator('option:not([value=""])').first().getAttribute("value"));
 
     await page.locator('#customer_name').fill('Awa Koné');
     await page.locator('#phone').fill('07 01 02 03 04');
     await page.locator('#district').fill('Riviera 2');
+    // Online payment is ticked by default when offered: payment on delivery chosen here.
+    await tick(page, '#payment-paiement_livraison');
     // The theme draws its own box over the real checkbox, and its label holds links: tick the box itself.
-    await page.locator('#terms').check({ force: true });
+    await tick(page, '#terms');
     await page.getByRole('button', { name: 'Valider ma commande' }).click();
 
     await expect(page).toHaveURL(/\/commande\/KM-\d{6}-\d{4}\/merci$/);

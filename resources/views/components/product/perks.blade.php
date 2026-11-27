@@ -3,7 +3,7 @@
 @php
     $perks = array_filter([
         $product->sold_count >= 90 ? ['fa-bag-shopping', '90+ vendus récemment'] : null,
-        $product->free_shipping ? ['fa-truck', 'Livraison offerte'] : null,
+        $product->free_shipping ? ['fa-truck', 'Livraison gratuite'] : null,
         $product->return_days ? ['fa-rotate-left', $product->return_days.' jours pour changer d’avis'] : null,
     ]);
 @endphp

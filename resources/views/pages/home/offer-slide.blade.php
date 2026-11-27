@@ -4,7 +4,6 @@
 @php
     $isBundle = $slide['kind'] === 'bundle';
     $addable = $slide['tiers_variant_id'] ?? null;
-    $fullPrice = $slide['tiers'][0]['unit_price'] ?? null;
 @endphp
 <article @class(['kos', 'kos--bundle' => $isBundle, 'kos--quantity' => ! $isBundle])>
     <span class="kos__glow kos__glow--a" aria-hidden="true"></span>
@@ -40,7 +39,7 @@
                         <button type="submit" class="kos__btn kos__btn--primary"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i> Ajouter le bundle</button>
                     </form>
                 @endif
-                <a class="kos__btn kos__btn--ghost" href="{{ $slide['url'] }}">Voir le détail <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                <a class="kos__btn kos__btn--ghost" href="{{ $slide['url'] }}">{{ ($slide['variant_id'] ?? null) ? 'Voir le détail' : 'Choisir ce bundle' }} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
             </div>
         @else
             <div class="kos__tiers" role="list">
@@ -63,8 +62,8 @@
                                 <span class="kos__tier-qty">{{ $choice['quantity'] }}<small>{{ $choice['quantity'] > 1 ? 'articles' : 'article' }}</small></span>
                                 <span class="kos__tier-saving">{{ $choice['saving'] ?? 'Prix normal' }}</span>
                                 <span class="kos__tier-price">@money($choice['total'])</span>
-                                @if ($choice['quantity'] > 1 && $fullPrice)
-                                    <del class="kos__tier-was">@money($fullPrice * $choice['quantity'])</del>
+                                @if (($choice['regular'] ?? 0) > $choice['total'])
+                                    <del class="kos__tier-was">@money($choice['regular'])</del>
                                 @else
                                     <span class="kos__tier-was" aria-hidden="true">&nbsp;</span>
                                 @endif

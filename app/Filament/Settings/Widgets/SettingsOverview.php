@@ -6,6 +6,7 @@ use App\Filament\Pages\Maintenance;
 use App\Filament\Support\ListHeroWidget;
 use App\Models\Setting;
 use App\Services\Payments\OnlinePayments;
+use App\Services\Storefront\Analytics;
 use App\Services\Storefront\Maintenance as MaintenanceMode;
 
 /**
@@ -20,11 +21,7 @@ class SettingsOverview extends ListHeroWidget
         $payments = app(OnlinePayments::class)->isAvailable();
         $mailer = config('mail.default');
         $mail = ! in_array($mailer, ['log', 'array'], true);
-        $trackers = array_keys(array_filter([
-            'Meta' => Setting::get('analytics.meta_pixel_id'),
-            'Google' => Setting::get('analytics.ga4_id'),
-            'TikTok' => Setting::get('analytics.tiktok_pixel_id'),
-        ]));
+        $trackers = app(Analytics::class)->trackerNames();
         $conversions = filled(Setting::get('analytics.meta_pixel_id')) && filled(config('services.meta.conversions_token'));
         $maintenance = app(MaintenanceMode::class)->enabled();
 

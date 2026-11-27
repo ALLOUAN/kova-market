@@ -1,8 +1,9 @@
 /**
  * Audience measurement and consent (F-155, F-156).
  *
- * The page carries window.kovaAnalytics = { ga4, meta, tiktok, currency, consent, events }. Nothing is requested
- * from Google, Meta or TikTok until the visitor clicks "Accepter" on the cookie banner; the choice is kept six
+ * The page carries window.kovaAnalytics = { ga4, meta, tiktok, snapchat, pinterest, google_ads, events }: Meta,
+ * TikTok, Snapchat and Pinterest as lists of pixels (each one gets every event), Google Ads as accounts with the
+ * label of their purchase conversion. Nothing is requested from Google, Meta, TikTok, Snapchat or Pinterest until the visitor clicks "Accepter" on the cookie banner; the choice is kept six
  * months in the first-party "kova_consent" cookie ("granted" or "denied") and can be changed with any
  * [data-cookie-settings] link. E-commerce events of the page (view_item, add_to_cart, begin_checkout, purchase, search,
  * sign_up, contact, and on the home page view_item_list and view_promotion) are sent once the trackers are loaded;
@@ -49,15 +50,19 @@
 
         loaded = true;
 
-        if (config.ga4) {
+        // Google Analytics and Google Ads share gtag: loaded once, each account configured.
+        var googleIds = (config.ga4 ? [config.ga4] : []).concat(ads.map(function (account) { return account.id; }));
+
+        if (googleIds.length) {
             window.dataLayer = window.dataLayer || [];
             window.gtag = function () { window.dataLayer.push(arguments); };
             window.gtag('js', new Date());
-            window.gtag('config', config.ga4);
-            inject('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(config.ga4));
+            googleIds.forEach(function (id) { window.gtag('config', id); });
+            inject('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(googleIds[0]));
         }
 
-        if (config.meta) {
+        // Each pixel initialised: Meta then sends every event to all of them.
+        if (meta.length) {
             var fbq = window.fbq = function () {
                 fbq.callMethod ? fbq.callMethod.apply(fbq, arguments) : fbq.queue.push(arguments);
             };
@@ -66,25 +71,89 @@
             fbq.loaded = true;
             fbq.version = '2.0';
             fbq.queue = [];
-            fbq('init', config.meta);
-            fbq('track', 'PageView');
+            meta.forEach(function (id) { fbq('init', id); });
+            // The same id as the server's copy (Conversions API): Meta counts the page view once.
+            fbq('track', 'PageView', {}, config.page_view_id ? { eventID: config.page_view_id } : undefined);
             inject('https://connect.facebook.net/fr_FR/fbevents.js');
         }
 
-        if (config.tiktok) {
+        // TikTok's own loader, which keeps several pixels: ttq.track then reaches all of them.
+        if (tiktok.length) {
             var ttq = window.ttq = window.ttq || [];
-            ['page', 'track', 'identify'].forEach(function (method) {
-                ttq[method] = function () { ttq.push([method].concat(Array.prototype.slice.call(arguments))); };
-            });
-            ttq.load = function (id) {
-                inject('https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=' + encodeURIComponent(id) + '&lib=ttq');
+            window.TiktokAnalyticsObject = 'ttq';
+            ttq.methods = ['page', 'track', 'identify', 'instances', 'debug', 'on', 'off', 'once', 'ready', 'alias', 'group', 'enableCookie', 'disableCookie'];
+            ttq.setAndDefer = function (target, method) {
+                target[method] = function () { target.push([method].concat(Array.prototype.slice.call(arguments, 0))); };
             };
-            ttq.load(config.tiktok);
+            ttq.methods.forEach(function (method) { ttq.setAndDefer(ttq, method); });
+            ttq.instance = function (id) {
+                var instance = ttq._i[id] || [];
+                ttq.methods.forEach(function (method) { ttq.setAndDefer(instance, method); });
+
+                return instance;
+            };
+            ttq.load = function (id, options) {
+                var src = 'https://analytics.tiktok.com/i18n/pixel/events.js';
+                ttq._i = ttq._i || {};
+                ttq._i[id] = [];
+                ttq._i[id]._u = src;
+                ttq._t = ttq._t || {};
+                ttq._t[id] = +new Date();
+                ttq._o = ttq._o || {};
+                ttq._o[id] = options || {};
+                inject(src + '?sdkid=' + encodeURIComponent(id) + '&lib=ttq');
+            };
+            tiktok.forEach(function (id) { ttq.load(id); });
             ttq.page();
+        }
+
+        if (snapchat.length) {
+            var snaptr = window.snaptr = function () {
+                snaptr.handleRequest ? snaptr.handleRequest.apply(snaptr, arguments) : snaptr.queue.push(arguments);
+            };
+            snaptr.queue = [];
+            snapchat.forEach(function (id) { snaptr('init', id, {}); });
+            snaptr('track', 'PAGE_VIEW');
+            inject('https://sc-static.net/scevent.min.js');
+        }
+
+        if (pinterest.length) {
+            var pintrk = window.pintrk = function () { pintrk.queue.push(Array.prototype.slice.call(arguments)); };
+            pintrk.queue = [];
+            pintrk.version = '3.0';
+            pinterest.forEach(function (id) { pintrk('load', id); });
+            pintrk('page');
+            inject('https://s.pinimg.com/ct/core.js');
         }
 
         (config.events || []).forEach(send);
     }
+
+    function list(value) {
+        if (!value) {
+            return [];
+        }
+
+        return Array.isArray(value) ? value : [value];
+    }
+
+    var meta = list(config.meta);
+    var tiktok = list(config.tiktok);
+    var snapchat = list(config.snapchat);
+    var pinterest = list(config.pinterest);
+    var ads = list(config.google_ads);
+
+    /** Snapchat's and Pinterest's names for the store's events (none for the others). */
+    var OTHER_NAMES = {
+        view_item: ['VIEW_CONTENT', 'pagevisit'],
+        add_to_cart: ['ADD_CART', 'addtocart'],
+        begin_checkout: ['START_CHECKOUT', null],
+        purchase: ['PURCHASE', 'checkout'],
+        search: ['SEARCH', 'search'],
+        add_to_wishlist: ['ADD_TO_WISHLIST', null],
+        generate_lead: ['SUBSCRIBE', 'lead'],
+        sign_up: ['SIGN_UP', 'signup']
+    };
 
     /** The store's events (GA4 names) for Meta and TikTok; the same list as App\Services\Storefront\MetaConversions. */
     var NAMES = {
@@ -117,25 +186,66 @@
         return data;
     }
 
+    function clean(data) {
+        Object.keys(data).forEach(function (key) { if (data[key] === undefined || data[key] === null) { delete data[key]; } });
+
+        return data;
+    }
+
     /** One event, in each tracker's own vocabulary. Its id lets Meta merge it with the server's copy. */
     function send(event) {
         var params = event.params;
         var items = params.items || [];
         var names = NAMES[event.name];
 
-        if (config.ga4) {
+        if (config.ga4 || ads.length) {
             window.gtag('event', event.name, params);
+        }
+
+        // Google Ads: the sale, counted on each account's "Achat" conversion.
+        if (event.name === 'purchase') {
+            ads.forEach(function (account) {
+                if (account.label) {
+                    window.gtag('event', 'conversion', { send_to: account.id + '/' + account.label, value: params.value, currency: params.currency, transaction_id: params.transaction_id });
+                }
+            });
+        }
+
+        var other = OTHER_NAMES[event.name];
+
+        if (other && other[0] && snapchat.length) {
+            window.snaptr('track', other[0], clean({
+                price: params.value,
+                currency: params.currency,
+                transaction_id: params.transaction_id,
+                item_ids: items.length ? items.map(function (item) { return item.item_id; }) : undefined,
+                number_items: items.length ? items.reduce(function (sum, item) { return sum + (item.quantity || 1); }, 0) : undefined,
+                search_string: params.search_term,
+                client_dedup_id: event.id
+            }));
+        }
+
+        if (other && other[1] && pinterest.length) {
+            window.pintrk('track', other[1], clean({
+                event_id: event.id,
+                value: params.value,
+                currency: params.currency,
+                order_id: params.transaction_id,
+                search_query: params.search_term,
+                order_quantity: items.length ? items.reduce(function (sum, item) { return sum + (item.quantity || 1); }, 0) : undefined,
+                line_items: items.length ? items.map(function (item) { return { product_id: item.item_id, product_name: item.item_name, product_price: item.price, product_quantity: item.quantity || 1 }; }) : undefined
+            }));
         }
 
         if (!names) {
             return;
         }
 
-        if (config.meta) {
+        if (meta.length) {
             window.fbq('track', names[0], metaData(params), event.id ? { eventID: event.id } : undefined);
         }
 
-        if (config.tiktok) {
+        if (tiktok.length) {
             window.ttq.track(names[1], {
                 contents: items.map(function (item) { return { content_id: item.item_id, content_name: item.item_name, quantity: item.quantity, price: item.price }; }),
                 content_type: items.length ? 'product' : undefined,

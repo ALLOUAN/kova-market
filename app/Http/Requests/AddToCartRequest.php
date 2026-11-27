@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\BundleOffer;
 use App\Models\ProductVariant;
 use App\Services\Cart\CartManager;
 use Illuminate\Foundation\Http\FormRequest;
@@ -18,8 +19,12 @@ class AddToCartRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'variant_id' => ['required_without:product_id', 'integer', 'exists:product_variants,id'],
-            'product_id' => ['required_without:variant_id', 'integer', 'exists:products,id'],
+            // A bundle chosen on a product page: its products go to the cart together (variants per item).
+            'bundle_offer_id' => ['nullable', 'integer', 'exists:bundle_offers,id'],
+            'bundle_variants' => ['nullable', 'array'],
+            'bundle_variants.*' => ['nullable', 'integer'],
+            'variant_id' => ['required_without_all:product_id,bundle_offer_id', 'nullable', 'integer', 'exists:product_variants,id'],
+            'product_id' => ['required_without_all:variant_id,bundle_offer_id', 'nullable', 'integer', 'exists:products,id'],
             'quantity' => ['nullable', 'integer', 'min:1', 'max:'.CartManager::MAX_QUANTITY],
         ];
     }
@@ -29,6 +34,11 @@ class AddToCartRequest extends FormRequest
         return $this->filled('variant_id')
             ? ProductVariant::with('product')->findOrFail($this->validated('variant_id'))
             : ProductVariant::with('product')->where('product_id', $this->validated('product_id'))->where('is_default', true)->firstOrFail();
+    }
+
+    public function bundle(): ?BundleOffer
+    {
+        return $this->filled('bundle_offer_id') ? BundleOffer::find($this->validated('bundle_offer_id')) : null;
     }
 
     public function quantity(): int

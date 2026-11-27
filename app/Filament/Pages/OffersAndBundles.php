@@ -3,9 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Enums\Permission;
-use App\Filament\Resources\Bundles\BundleResource;
+use App\Filament\Resources\BundleOffers\BundleOfferResource;
 use App\Filament\Resources\QuantityOffers\QuantityOfferResource;
-use App\Models\Product;
+use App\Models\BundleOffer;
 use App\Models\QuantityOffer;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -54,9 +54,9 @@ class OffersAndBundles extends Page
                 'create' => $user->can(Permission::ManageCatalog->value) ? QuantityOfferResource::getUrl('create') : null,
             ],
             'bundles' => [
-                'count' => Product::query()->where('is_bundle', true)->where('is_active', true)->count(),
-                'url' => $user->can(Permission::ManagePromotions->value) ? BundleResource::getUrl('index') : null,
-                'create' => $user->can(Permission::ManagePromotions->value) ? BundleResource::getUrl('create') : null,
+                'count' => BundleOffer::query()->active()->count(),
+                'url' => $user->can(Permission::ManageCatalog->value) ? BundleOfferResource::getUrl('index') : null,
+                'create' => $user->can(Permission::ManageCatalog->value) ? BundleOfferResource::getUrl('create') : null,
             ],
         ];
     }

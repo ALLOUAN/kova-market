@@ -12,6 +12,7 @@ use App\Filament\Pages\Settings;
 use App\Filament\Resources\NewsletterCampaigns\NewsletterCampaignResource;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Filament\Resources\Products\ProductResource;
+use App\Filament\Support\InitialsAvatar;
 use App\Http\Middleware\EnsureTwoFactorForSensitiveRoles;
 use App\Models\Cart;
 use App\Notifications\AdminLoginCode;
@@ -116,6 +117,14 @@ class AdminPanelProvider extends PanelProvider
             ->databaseNotifications()
             ->databaseNotificationsPolling('30s')
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('assets/admin/kova-admin.css').'?v='.@filemtime(public_path('assets/admin/kova-admin.css'))).'">')
+            ->defaultAvatarProvider(InitialsAvatar::class)
+            // New-order alerts: sound in the open back-office, notifications on the team's devices.
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.push.head'))
+            // Chart plugins (total in the doughnut, crosshair), before Filament draws its charts.
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<script src="'.e(asset('assets/admin/kova-charts.js').'?v='.@filemtime(public_path('assets/admin/kova-charts.js'))).'"></script>')
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.push.config'))
+            // User menu: who is signed in, above "Profil".
+            ->renderHook(PanelsRenderHook::USER_MENU_PROFILE_BEFORE, fn () => view('filament.user-menu.header'))
             // Sign-in and required two-factor set-up: the brand shapes behind the card, the help and the steps in it.
             ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn () => view('filament.auth.login-shapes'), scopes: [Login::class, SetUpRequiredMultiFactorAuthentication::class])
             ->renderHook(PanelsRenderHook::SIMPLE_PAGE_END, fn () => view('filament.auth.mfa-steps'), scopes: SetUpRequiredMultiFactorAuthentication::class)
@@ -155,6 +164,8 @@ class AdminPanelProvider extends PanelProvider
             [
                 'storefront' => Action::make('storefront')
                     ->label('Voir la boutique')
+                    // Marks the group, titled "Raccourcis" by kova-admin.css (.kum-*).
+                    ->extraAttributes(['class' => 'kum-group-shortcuts'])
                     ->icon(Heroicon::OutlinedArrowTopRightOnSquare)
                     ->url(fn (): string => route('home'), shouldOpenInNewTab: true),
                 'orders' => Action::make('orders')
@@ -188,6 +199,7 @@ class AdminPanelProvider extends PanelProvider
             [
                 'settings' => Action::make('settings')
                     ->label('Paramètres de la boutique')
+                    ->extraAttributes(['class' => 'kum-group-admin'])
                     ->icon(Heroicon::OutlinedCog6Tooth)
                     ->url(fn (): string => Settings::getUrl())
                     ->visible(fn (): bool => Settings::canAccess()),

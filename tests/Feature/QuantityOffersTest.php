@@ -92,7 +92,7 @@ class QuantityOffersTest extends TestCase
         $this->post('/panier/articles', ['variant_id' => $this->product->defaultVariant->id, 'quantity' => 2]);
         $this->withCookie(CartManager::COOKIE, Cart::sole()->token)
             ->get('/panier')
-            ->assertSeeText('Offre appliquée : −10 % par article (offre dès 2)')
+            ->assertSeeText('Offre appliquée : −10 % sur chaque article (offre dès 2)')
             ->assertSeeText("18\u{00A0}000\u{00A0}FCFA");
     }
 
@@ -158,6 +158,8 @@ class QuantityOffersTest extends TestCase
         // Only the bundle of the demo, and one offer on the gourde.
         QuantityOffer::query()->delete();
         QuantityOffer::factory()->create(['name' => 'Gourdes en lot'])->products()->attach($this->product);
+        // (The offers are read once per request: a new request in the shop, not the first one's reading.)
+        $this->app->forgetScopedInstances();
 
         $this->get(route('home'))
             ->assertOk()

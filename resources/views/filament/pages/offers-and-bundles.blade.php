@@ -28,14 +28,14 @@
         <article class="kob-card">
             <div class="kob-card__body">
                 <h2 class="kob-card__title"><x-filament::icon icon="heroicon-o-gift" class="kob-card__icon" /> Bundles <span class="kob-new">Nouveau</span></h2>
-                <p class="kob-card__text">Créez des bundles et proposez plusieurs produits ensemble comme une seule offre à prix réduit pour augmenter la valeur moyenne des commandes. Le stock est pris sur chaque produit du bundle.</p>
-                <p class="kob-card__meta">{{ $bundles['count'] }} bundle{{ $bundles['count'] > 1 ? 's' : '' }} en ligne</p>
+                <p class="kob-card__text">Créez des bundles et proposez plusieurs produits ensemble comme une seule offre à prix réduit pour augmenter la valeur moyenne des commandes.</p>
+                <p class="kob-card__meta">{{ $bundles['count'] }} bundle{{ $bundles['count'] > 1 ? 's' : '' }} actif{{ $bundles['count'] > 1 ? 's' : '' }}</p>
                 <div class="kob-card__actions">
                     @if ($bundles['url'])
                         <a class="kob-btn kob-btn--dark" href="{{ $bundles['url'] }}"><x-filament::icon icon="heroicon-o-gift" class="kob-btn__icon" /> Bundles</a>
                         <a class="kob-btn" href="{{ $bundles['create'] }}"><x-filament::icon icon="heroicon-o-plus" class="kob-btn__icon" /> Créer un bundle</a>
                     @else
-                        <span class="kob-card__meta">Réservé à la gestion des promotions.</span>
+                        <span class="kob-card__meta">Réservé à la gestion du catalogue.</span>
                     @endif
                 </div>
             </div>

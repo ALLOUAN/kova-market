@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Events\OrderStatusChanged;
 use App\Models\Cart;
 use App\Models\Commune;
@@ -11,6 +12,8 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Services\Cart\CartManager;
+use App\Services\Storefront\Analytics;
+use App\Services\Storefront\MetaConversions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -105,6 +108,129 @@ class MetaConversionsTest extends TestCase
         $this->assertStringNotContainsString('0701020304', json_encode($server[0]));
     }
 
+    public function test_each_page_view_reaches_meta_from_the_browser_and_the_server_with_one_id(): void
+    {
+        $this->withUnencryptedCookie('kova_consent', 'granted');
+
+        $first = $this->config($this->get('/produit/enceinte'))['page_view_id'];
+        $second = $this->config($this->get('/'))['page_view_id'];
+
+        $this->assertNotSame($first, $second);
+        $this->assertSame([$first, $second], array_column($this->metaEvents('PageView'), 'event_id'));
+
+        // Without consent the page still has its id, the server sends nothing.
+        $this->withUnencryptedCookie('kova_consent', 'denied')->get('/');
+        $this->assertCount(2, $this->metaEvents('PageView'));
+    }
+
+    public function test_meta_domain_verification_tag(): void
+    {
+        Setting::store(['analytics.facebook_domain_token' => 'abc123def456ghi789jkl012']);
+
+        $this->get('/')->assertSee('<meta name="facebook-domain-verification" content="abc123def456ghi789jkl012">', false);
+    }
+
+    public function test_visiting_and_filling_the_cart_is_never_a_purchase(): void
+    {
+        $this->withUnencryptedCookie('kova_consent', 'granted');
+
+        $this->assertNotContains('purchase', array_column($this->events($this->get('/')), 'name'));
+        $this->assertSame(['view_item'], array_column($this->events($this->get('/produit/enceinte')), 'name'));
+        $this->post('/panier/articles', ['product_id' => $this->product->id, 'quantity' => 1]);
+        $this->withCookie(CartManager::COOKIE, Cart::sole()->token);
+        $this->assertNotContains('purchase', array_column($this->events($this->get('/panier')), 'name'));
+
+        $this->assertSame([], $this->metaEvents('Purchase'));
+        $this->assertSame([], $this->metaEvents('InitiateCheckout'));
+        $this->assertCount(1, $this->metaEvents('AddToCart'));
+    }
+
+    public function test_the_order_form_is_one_initiate_checkout_not_one_per_reload_or_field_error(): void
+    {
+        $this->withUnencryptedCookie('kova_consent', 'granted');
+        $this->post('/panier/articles', ['product_id' => $this->product->id, 'quantity' => 2]);
+        $this->withCookie(CartManager::COOKIE, Cart::sole()->token);
+
+        $first = collect($this->events($this->get('/commande')))->firstWhere('name', 'begin_checkout');
+        $this->assertSame([90000, 'XOF', 2], [$first['params']['value'], $first['params']['currency'], $first['params']['items'][0]['quantity']]);
+
+        // A reload, and a form sent back for a missing field: the same checkout, nothing new, and no purchase.
+        $this->assertSame([], array_column($this->events($this->get('/commande')), 'name'));
+        $this->from('/commande')->post('/commande', ['customer_name' => 'Koffi Yao', 'payment_method' => 'paiement_livraison'])->assertSessionHasErrors();
+        $this->assertSame([], array_column($this->events($this->get('/commande')), 'name'));
+        $this->assertSame(0, Order::count());
+
+        $sent = $this->metaEvents('InitiateCheckout');
+        $this->assertCount(1, $sent);
+        $this->assertSame($first['id'], $sent[0]['event_id']);
+        $this->assertSame([[$this->product->defaultVariant->sku], 'product', 2, 90000], [
+            $sent[0]['custom_data']['content_ids'], $sent[0]['custom_data']['content_type'], $sent[0]['custom_data']['num_items'], $sent[0]['custom_data']['value'],
+        ]);
+        $this->assertSame([], $this->metaEvents('Purchase'));
+
+        // Another quantity: a new checkout.
+        $this->patch('/panier/articles/'.Cart::sole()->items()->sole()->public_id, ['quantity' => 3]);
+        $this->assertSame(3, Cart::sole()->items()->sole()->quantity);
+        $this->assertSame(['begin_checkout'], array_column($this->events($this->get('/commande')), 'name'));
+        $this->assertCount(2, $this->metaEvents('InitiateCheckout'));
+    }
+
+    public function test_a_purchase_is_reported_once_whatever_comes_after_the_order(): void
+    {
+        $this->withUnencryptedCookie('kova_consent', 'granted');
+        $this->post('/panier/articles', ['product_id' => $this->product->id, 'quantity' => 2]);
+        $this->withCookie(CartManager::COOKIE, Cart::sole()->token);
+        $this->get('/commande');
+        $this->post('/commande', [
+            'customer_name' => 'Koffi Yao', 'phone' => '0701020304', 'commune_id' => $this->commune->id,
+            'district' => 'Riviera 2', 'payment_method' => 'paiement_livraison', 'terms' => '1',
+        ]);
+        $order = Order::sole();
+
+        // Recorded first, reported after: the amount and the products of the order as saved.
+        $browser = collect($this->events($this->get("/commande/{$order->number}/merci")))->where('name', 'purchase');
+        $this->assertCount(1, $browser);
+        $this->assertSame([$order->total, 'XOF', $this->product->defaultVariant->sku, 2], [
+            $browser->first()['params']['value'], $browser->first()['params']['currency'], $browser->first()['params']['items'][0]['item_id'], $browser->first()['params']['items'][0]['quantity'],
+        ]);
+        $this->assertNotNull($order->refresh()->purchase_reported_at);
+        $this->assertNotNull($order->purchase_shown_at);
+
+        // Reloads, the order seen again later, its confirmation, delivery and cash collected: no second purchase.
+        $this->assertNotContains('purchase', array_column($this->events($this->get("/commande/{$order->number}/merci")), 'name'));
+        $order->update(['status' => OrderStatus::Confirmed]);
+        OrderStatusChanged::dispatch($order, OrderStatus::OutForDelivery, OrderStatus::Delivered);
+        $order->update(['payment_status' => PaymentStatus::Paid]);
+        app(MetaConversions::class)->purchase($order->refresh());
+        app(Analytics::class)->purchase($order);
+
+        $server = $this->metaEvents('Purchase');
+        $this->assertCount(1, $server);
+        $this->assertSame(["purchase-{$order->number}", $order->total, 2, [$this->product->defaultVariant->sku]], [
+            $server[0]['event_id'], $server[0]['custom_data']['value'], $server[0]['custom_data']['num_items'], $server[0]['custom_data']['content_ids'],
+        ]);
+        $this->assertSame($browser->first()['id'], $server[0]['event_id']);
+        $this->assertCount(1, $this->metaEvents('CommandeLivree'));
+    }
+
+    public function test_an_order_refused_is_not_a_purchase(): void
+    {
+        $this->withUnencryptedCookie('kova_consent', 'granted');
+        $this->post('/panier/articles', ['product_id' => $this->product->id, 'quantity' => 1]);
+        $this->withCookie(CartManager::COOKIE, Cart::sole()->token);
+
+        // Taken off sale between the cart and the order: refused, nothing recorded, nothing reported.
+        $this->product->update(['is_active' => false]);
+        $this->post('/commande', [
+            'customer_name' => 'Koffi Yao', 'phone' => '0701020304', 'commune_id' => $this->commune->id,
+            'district' => 'Riviera 2', 'payment_method' => 'paiement_livraison', 'terms' => '1',
+        ]);
+
+        $this->assertSame(0, Order::count());
+        $this->assertSame([], $this->metaEvents('Purchase'));
+        $this->assertNotContains('purchase', array_column($this->events($this->get('/panier')), 'name'));
+    }
+
     public function test_a_delivered_order_is_reported_as_commande_livree(): void
     {
         $this->withUnencryptedCookie('kova_consent', 'granted');
@@ -170,7 +296,7 @@ class MetaConversionsTest extends TestCase
         // Already subscribed: not a new lead.
         $this->assertSame([], $this->postJson('/newsletter', ['email' => 'awa@example.ci'])->json('analytics'));
 
-        $this->assertSame(['Search', 'AddToWishlist', 'Lead'], array_column($this->metaEvents(), 'event_name'));
+        $this->assertSame(['Search', 'AddToWishlist', 'Lead'], array_values(array_diff(array_column($this->metaEvents(), 'event_name'), ['PageView'])));
         $this->assertSame('enceinte', $this->metaEvents('Search')[0]['custom_data']['search_string']);
     }
 
@@ -190,8 +316,16 @@ class MetaConversionsTest extends TestCase
      */
     private function events(TestResponse $response): array
     {
+        return $this->config($response)['events'];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function config(TestResponse $response): array
+    {
         preg_match('/window\.kovaAnalytics = (\{.*?\});<\/script>/s', $response->assertOk()->getContent(), $match);
 
-        return json_decode($match[1], true, flags: JSON_THROW_ON_ERROR)['events'];
+        return json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
     }
 }

@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * (F-093) as a list of {name, variant, sku, quantity per pack}.
  */
 #[Fillable([
-    'order_id', 'product_variant_id', 'product_id', 'product_name', 'variant_label', 'bundle_contents', 'sku', 'image',
+    'order_id', 'product_variant_id', 'product_id', 'bundle_offer_id', 'product_name', 'variant_label', 'bundle_contents', 'sku', 'image',
     'unit_price', 'quantity', 'sale_unit', 'unit_label', 'line_total',
 ])]
 class OrderItem extends Model

@@ -134,7 +134,7 @@
                         <dl class="kova-thanks-totals">
                             <div><dt>Sous-total</dt><dd>@money($order->subtotal)</dd></div>
                             @if ($order->discount > 0)<div><dt>Remise ({{ $order->coupon_code }})</dt><dd>−@money($order->discount)</dd></div>@endif
-                            <div><dt>Livraison ({{ $order->commune_name }})</dt><dd>{{ $order->shipping_fee === 0 ? 'Offerte' : \App\Support\Money::format($order->shipping_fee) }}</dd></div>
+                            <div><dt>Livraison ({{ $order->commune_name }})</dt><dd><x-delivery-fee :fee="$order->shipping_fee" /></dd></div>
                             <div class="is-total"><dt>Total</dt><dd>@money($order->total)</dd></div>
                         </dl>
                     </section>

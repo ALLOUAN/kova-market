@@ -35,6 +35,9 @@
     @if ($bingToken = $analytics->bingToken())
         <meta name="msvalidate.01" content="{{ $bingToken }}">
     @endif
+    @if ($facebookDomainToken = $analytics->facebookDomainToken())
+        <meta name="facebook-domain-verification" content="{{ $facebookDomainToken }}">
+    @endif
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -127,6 +130,9 @@
     @include('partials.modals.quick-view')
     @include('partials.modals.notify')
     @include('partials.modals.flash')
+    @if (session('cart_emptied'))
+        @include('partials.modals.cart-emptied')
+    @endif
     {{-- Always while a tracker is set (F-156); otherwise as chosen in Paramètres › Audience. --}}
     @if ($analytics->showsConsentBanner())
         @include('partials.overlays.cookies')
@@ -194,7 +200,7 @@
         {{-- Identifiers and e-commerce events only: the trackers load after consent (F-155, F-156). Without any tracker
              the script only runs the banner. --}}
         {{-- <, >, & and quotes encoded (<…): a product name can never break out of the script. --}}
-        <script>window.kovaAnalytics = {!! json_encode([...$analytics->trackers(), 'events' => $analytics->events()], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!};</script>
+        <script>window.kovaAnalytics = {!! json_encode([...$analytics->trackers(), 'events' => $analytics->events(), 'page_view_id' => $analytics->pageView()], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) !!};</script>
         <script src="{{ asset('assets/js/analytics.js') }}?v={{ @filemtime(public_path('assets/js/analytics.js')) }}"></script>
     @endif
     {{-- Add to cart without leaving the page (product cards, quick view, product page). --}}

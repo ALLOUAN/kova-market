@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\DeliveryMode;
 use App\Enums\OrderStatus;
 use App\Enums\Role;
+use App\Models\Address;
 use App\Models\Cart;
 use App\Models\Commune;
 use App\Models\Courier;
@@ -16,6 +17,7 @@ use App\Services\Cart\CartManager;
 use App\Services\Delivery\DeliveryDispatcher;
 use App\Services\Delivery\DispatchException;
 use App\Services\Orders\OrderStatusManager;
+use App\Support\InteriorCities;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -116,6 +118,67 @@ class OrderProgressTest extends TestCase
         // An Abidjan commune needs no town, and keeps none.
         $this->placeOrder(city: 'Bouaké')->assertSessionHasNoErrors();
         $this->assertNull(Order::sole()->destination_city);
+    }
+
+    public function test_the_town_asked_in_the_cart_is_offered_tidied_and_kept_on_the_order(): void
+    {
+        $product = Product::factory()->create(['price' => 45000, 'stock' => 10]);
+        $this->post('/panier/articles', ['product_id' => $product->id, 'quantity' => 1]);
+        $this->withCookie(CartManager::COOKIE, Cart::sole()->token);
+
+        // An Abidjan commune: no town asked.
+        $this->post('/panier/commune', ['commune_id' => $this->cocody->id]);
+        $this->get('/panier')->assertDontSee('name="destination_city"', false);
+
+        // "Intérieur": the town asked in the cart, tidied, then offered on the order form with the shipment card.
+        $this->post('/panier/commune', ['commune_id' => $this->interior->id]);
+        $this->get('/panier')->assertSee('id="cart-city"', false)->assertSee('<option value="Yamoussoukro">', false);
+        $this->post('/panier/commune', ['commune_id' => $this->interior->id, 'destination_city' => '  san pedro ']);
+        $this->get('/panier')->assertSeeText('Expédition vers San-Pédro par transporteur.');
+        $this->get('/commande')->assertOk()
+            ->assertSee('value="San-Pédro"', false)
+            ->assertSeeText('Expédition vers l’intérieur du pays')
+            ->assertSeeText('Quartier ou localité')
+            ->assertSee('list="interior-cities"', false);
+
+        // The order keeps the town, in its usual spelling even when typed otherwise.
+        $this->post('/commande', [
+            'customer_name' => 'Awa Koné', 'phone' => '0701020304', 'email' => null, 'commune_id' => $this->interior->id,
+            'destination_city' => 'BOUAKE', 'district' => 'Commerce', 'landmark' => 'Gare UTB', 'payment_method' => 'paiement_livraison', 'terms' => '1',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('Bouaké', Order::sole()->destination_city);
+    }
+
+    public function test_the_destination_of_the_cart_wins_over_the_default_address_and_shows_in_the_summary(): void
+    {
+        // A customer whose default address is in Cocody ships this order to Bouaké, chosen in the cart.
+        $customer = User::factory()->create();
+        Address::create(['user_id' => $customer->id, 'label' => 'Maison', 'recipient_name' => 'Aya K.', 'phone' => '0701020304', 'commune_id' => $this->cocody->id, 'district' => 'Angré', 'landmark' => 'Château d’eau', 'is_default' => true]);
+        $this->actingAs($customer);
+        $product = Product::factory()->create(['price' => 45000, 'stock' => 10]);
+        $this->post('/panier/articles', ['product_id' => $product->id, 'quantity' => 1]);
+        $this->post('/panier/commune', ['commune_id' => $this->interior->id, 'destination_city' => 'bouake']);
+
+        $page = $this->get('/commande')->assertOk();
+        // "Intérieur" selected, its town filled, the Cocody district not carried over.
+        $this->assertMatchesRegularExpression('/<option value="'.$this->interior->id.'"[^>]*data-interior\s+selected/', $page->getContent());
+        $page->assertSee('value="Bouaké"', false)
+            ->assertDontSee('value="Angré"', false)
+            // "Votre commande": the destination with its town.
+            ->assertSee('<dd data-destination>Intérieur · Bouaké</dd>', false);
+
+        // Back to Cocody in the cart: the default address fills the form again.
+        $this->post('/panier/commune', ['commune_id' => $this->cocody->id]);
+        $this->get('/commande')->assertSee('value="Angré"', false)->assertSee('<dd data-destination>Cocody</dd>', false);
+    }
+
+    public function test_an_unknown_town_is_kept_as_typed_capitalised(): void
+    {
+        $this->assertSame('Bouaké', InteriorCities::normalize('bouake'));
+        $this->assertSame('Grand-Bassam', InteriorCities::normalize('GRAND BASSAM'));
+        $this->assertSame('Kouassi-Datékro', InteriorCities::normalize('kouassi-datékro'));
+        $this->assertSame('Petit Village de M’Bahiakro', InteriorCities::normalize(' Petit   Village de M’Bahiakro '));
+        $this->assertSame('', InteriorCities::normalize('  '));
     }
 
     public function test_an_order_for_the_interior_is_shipped_to_its_town_then_delivered(): void

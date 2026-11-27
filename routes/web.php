@@ -5,6 +5,7 @@ use App\Http\Controllers\Account\AddressController;
 use App\Http\Controllers\Account\PasswordResetController;
 use App\Http\Controllers\Account\ReviewController;
 use App\Http\Controllers\Account\SupportTicketController;
+use App\Http\Controllers\Admin\OrderAlertController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CheckoutController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\PageController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ReceiptController;
+use App\Http\Controllers\ReceiptVerificationController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\StockAlertController;
 use App\Http\Controllers\WhatsAppWebhookController;
@@ -57,6 +59,7 @@ Route::get('/panier', [CartController::class, 'show'])->name('cart.show');
 Route::middleware('throttle:60,1')->group(function () {
     Route::post('/panier/articles', [CartController::class, 'store'])->name('cart.items.store');
     Route::patch('/panier/articles/{item}', [CartController::class, 'update'])->whereUlid('item')->name('cart.items.update');
+    Route::patch('/panier/articles/{item}/option', [CartController::class, 'changeVariant'])->whereUlid('item')->name('cart.items.variant');
     Route::delete('/panier/articles/{item}', [CartController::class, 'destroy'])->whereUlid('item')->name('cart.items.destroy');
     Route::post('/panier/commune', [CartController::class, 'commune'])->name('cart.commune');
     Route::delete('/panier/code-promo', [CartController::class, 'removeCoupon'])->name('cart.coupon.destroy');
@@ -72,12 +75,26 @@ Route::post('/panier/code-promo', [CartController::class, 'applyCoupon'])->middl
 
 // Checkout (F-050 to F-056): guests allowed, order placement throttled.
 Route::get('/commande', [CheckoutController::class, 'show'])->name('checkout.show');
+Route::get('/commande/recapitulatif', [CheckoutController::class, 'summary'])->middleware('throttle:60,1')->name('checkout.summary');
 Route::post('/commande', [CheckoutController::class, 'store'])->middleware('throttle:10,1')->name('checkout.store');
 Route::get('/commande/{order:number}/merci', [CheckoutController::class, 'confirmation'])->name('checkout.confirmation');
 Route::get('/commande/{order:number}/progression', [CheckoutController::class, 'progress'])->middleware('throttle:30,1')->name('checkout.progress');
 Route::get('/commande/{order:number}/recu', ReceiptController::class)->middleware('throttle:30,1')->name('orders.receipt');
+// Is this receipt genuine? Opened by the receipt's QR code; throttled against guessing codes.
+Route::get('/verifier-recu', ReceiptVerificationController::class)->middleware('throttle:20,1')->name('receipts.verify');
 // Maintenance page as visitors see it, for the team (Administration › Maintenance).
 Route::get('/maintenance/apercu', MaintenancePreviewController::class)->middleware('auth')->name('maintenance.preview');
+
+// Back-office new-order alerts: sound in the open back-office, notifications on the team's devices (Web Push).
+Route::get('/admin/kova-sw.js', [OrderAlertController::class, 'serviceWorker'])->name('admin.alerts.service-worker');
+Route::get('/admin/app.webmanifest', [OrderAlertController::class, 'manifest'])->name('admin.alerts.manifest');
+Route::middleware(['auth', 'throttle:60,1'])->prefix('admin/alertes')->name('admin.alerts.')->group(function () {
+    Route::get('/commandes', [OrderAlertController::class, 'orders'])->name('orders');
+    Route::get('/derniere', [OrderAlertController::class, 'latest'])->name('latest');
+    Route::post('/appareils', [OrderAlertController::class, 'subscribe'])->name('subscribe');
+    Route::delete('/appareils', [OrderAlertController::class, 'unsubscribe'])->name('unsubscribe');
+    Route::post('/test', [OrderAlertController::class, 'test'])->middleware('throttle:5,1')->name('test');
+});
 
 // Online payment through CinetPay (F-060 to F-066): retry, return page, server-to-server notification.
 Route::post('/commande/{order:number}/paiement', [PaymentController::class, 'pay'])->middleware('throttle:10,1')->name('payments.pay');

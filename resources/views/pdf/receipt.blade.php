@@ -32,6 +32,13 @@
         .totals .grand td { border-top: 2px solid #021732; font-size: 13px; font-weight: bold; color: #021732; padding-top: 7px; }
         .payment { margin-top: 18px; padding: 10px 12px; border: 1px solid #e3e8ef; border-left: 4px solid #0e7d42; }
         .payment.due { border-left-color: #a86b12; }
+        table.verify { width: 100%; margin-top: 18px; border: 1px dashed #c69e3e; background: #fffaf0; border-collapse: collapse; }
+        .verify td { vertical-align: middle; padding: 10px 12px; border: none; line-height: 1.55; }
+        .verify td.verify-qr { width: 96px; padding-right: 4px; }
+        .verify-qr img { width: 92px; height: 92px; }
+        .verify strong.label { display: block; color: #021732; font-size: 9px; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 3px; }
+        .verify-code { margin-top: 5px; font-size: 11px; color: #021732; }
+        .verify-code strong { letter-spacing: 1.5px; font-family: 'DejaVu Sans Mono', monospace; }
         .foot { margin-top: 26px; padding-top: 10px; border-top: 1px solid #e3e8ef; font-size: 9px; color: #667085; text-align: center; line-height: 1.6; }
     </style>
 </head>
@@ -111,7 +118,7 @@
         @if ($order->discount > 0)
             <tr><td>Remise{{ $order->coupon_code ? ' ('.$order->coupon_code.')' : '' }}</td><td class="right">−@money($order->discount)</td></tr>
         @endif
-        <tr><td>Livraison</td><td class="right">{{ $order->shipping_fee === 0 ? 'Offerte' : \App\Support\Money::format($order->shipping_fee) }}</td></tr>
+        <tr><td>Livraison</td><td class="right">@if ($order->shipping_fee === 0)<strong style="color: #0e7d42">Livraison gratuite</strong>@else{{ \App\Support\Money::format($order->shipping_fee) }}@endif</td></tr>
         <tr class="grand"><td>Total{{ $paid ? ' payé' : '' }}</td><td class="right">@money($order->total)</td></tr>
     </table>
 
@@ -130,6 +137,21 @@
             <br><span class="muted">À régler au livreur à la réception, en espèces ou par Mobile Money.</span>
         @endif
     </div>
+
+    {{-- Authenticity: the QR code opens the check page with this order's number and code (OrderReceipt). --}}
+    <table class="verify">
+        <tr>
+            @if ($qrCode)
+                <td class="verify-qr"><img src="{{ $qrCode }}" alt="Code QR de vérification"></td>
+            @endif
+            <td>
+                <strong class="label">Reçu authentique ?</strong>
+                Scannez ce code QR avec votre téléphone : la page de {{ config('storefront.name') }} confirme que ce reçu est vrai et affiche son montant.<br>
+                <span class="muted">Sans scanner : {{ $verificationUrl }}, numéro {{ $order->number }}.</span>
+                <div class="verify-code">Code de vérification : <strong>{{ $verificationCode }}</strong></div>
+            </td>
+        </tr>
+    </table>
 
     <div class="foot">
         Merci pour votre confiance. Pour toute question sur cette commande : {{ $contact['phone'] }} · {{ $contact['email'] }}<br>

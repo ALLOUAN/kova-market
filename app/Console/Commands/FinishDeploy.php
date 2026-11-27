@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Console\Commands;
+
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
+use Throwable;
+
+/**
+ * Ends a deployment made by FTP (deploy/ftp-deploy.sh), on a hosting without SSH: the files are sent, then an empty
+ * "pending" file last; the scheduler, run every minute by the host's cron, finds it and runs what SSH would have run
+ * (migrations, caches). What happened is written to storage/app/private/deploy/last.log, read back by the script.
+ * Outside production only the pending file is removed: the caches are never built on a developer's machine.
+ */
+#[Signature('deploy:finish')]
+#[Description('Run migrations and rebuild the caches after an FTP deployment (when storage/app/private/deploy/pending exists)')]
+class FinishDeploy extends Command
+{
+    /** Commands run in this order; the first failure stops the others (the site keeps its previous caches). */
+    public const STEPS = [
+        ['migrate', ['--force' => true]],
+        ['optimize', []],
+        ['filament:optimize', []],
+    ];
+
+    public static function directory(): string
+    {
+        return storage_path('app/private/deploy');
+    }
+
+    public function handle(): int
+    {
+        $pending = self::directory().'/pending';
+
+        if (! File::exists($pending)) {
+            return self::SUCCESS;
+        }
+
+        // Removed first: a step that fails is not retried every minute.
+        $label = trim((string) File::get($pending));
+        File::delete($pending);
+
+        $log = ['['.now()->toDateTimeString().'] Déploiement '.($label ?: 'sans nom')];
+
+        if (! app()->isProduction()) {
+            $log[] = 'IGNORÉ : environnement '.app()->environment().' (les caches ne sont construits qu’en production).';
+
+            return $this->finish($log, self::SUCCESS);
+        }
+
+        foreach (self::STEPS as [$command, $options]) {
+            try {
+                $code = Artisan::call($command, $options + ['--no-interaction' => true]);
+                $log[] = "$ php artisan $command → ".($code === 0 ? 'OK' : "code $code");
+                $log[] = trim(Artisan::output());
+            } catch (Throwable $exception) {
+                $code = 1;
+                $log[] = "$ php artisan $command → ERREUR : ".$exception->getMessage();
+            }
+
+            if ($code !== 0) {
+                $log[] = 'ÉCHEC';
+
+                return $this->finish($log, self::FAILURE);
+            }
+        }
+
+        $log[] = 'TERMINÉ';
+
+        return $this->finish($log, self::SUCCESS);
+    }
+
+    /**
+     * @param  list<string>  $log
+     */
+    private function finish(array $log, int $code): int
+    {
+        File::put(self::directory().'/last.log', implode(PHP_EOL, array_filter($log)).PHP_EOL);
+        $this->line(implode(PHP_EOL, $log));
+
+        return $code;
+    }
+}

@@ -169,12 +169,15 @@ class AdministrationTest extends TestCase
         $this->actingAs($this->superAdmin);
 
         Livewire::test(Settings::class)
-            ->fillForm(['contact.phone' => '+225 05 06 07 08 09', 'contact.whatsapp' => '2250506070809'])
+            ->fillForm(['contact.phone' => '+225 05 06 07 08 09', 'contact.toll_free' => '+225 27 22 33 44 55', 'contact.whatsapp' => '2250506070809'])
             ->call('save')
             ->assertHasNoFormErrors();
 
         $this->assertSame('2250506070809', Setting::get('contact.whatsapp'));
-        $this->get('/')->assertSeeText('+225 05 06 07 08 09');
+        $this->get('/')->assertSeeText('+225 05 06 07 08 09')
+            // The footer's "Appel depuis un fixe ou un mobile." number.
+            ->assertSeeText('+225 27 22 33 44 55')
+            ->assertSee('href="tel:+2252722334455"', false);
     }
 
     public function test_an_invalid_whatsapp_number_is_refused(): void

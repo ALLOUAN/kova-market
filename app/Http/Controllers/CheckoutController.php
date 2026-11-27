@@ -31,6 +31,16 @@ class CheckoutController extends Controller
 
     public function __construct(private CartManager $cart) {}
 
+    /**
+     * "Votre commande" drawn again after a quantity changed on the order form (pages.checkout.summary), so that the
+     * details already typed in the form stay.
+     */
+    public function summary(): Response
+    {
+        return response(view('pages.checkout.summary', ['summary' => $this->cart->summary()])->render())
+            ->header('Cache-Control', 'no-store');
+    }
+
     public function show(Request $request, Analytics $analytics): View|RedirectResponse
     {
         $summary = $this->cart->summary();
@@ -59,6 +69,7 @@ class CheckoutController extends Controller
         $user = $request->user();
         $addresses = $user?->addresses()->with('commune')->get() ?? collect();
         $default = $addresses->firstWhere('is_default', true);
+        $sameAddress = $summary->commune === null || $summary->commune->id === $default?->commune_id;
 
         return view('pages.checkout', [
             'summary' => $summary,
@@ -70,15 +81,18 @@ class CheckoutController extends Controller
                 'customer_name' => $default?->recipient_name ?? $user?->name,
                 'phone' => ($default?->phone ?? $user?->phone) ? PhoneNumber::format($default?->phone ?? $user->phone) : null,
                 'email' => $user?->email,
-                'commune_id' => $default?->commune_id ?? $summary->commune?->id,
-                'destination_city' => $default?->city,
-                'district' => $default?->district,
-                'landmark' => $default?->landmark,
+                // The destination chosen in the cart wins (its fee is the one shown there); the default address
+                // gives its district and landmark only when it is in that same place.
+                'commune_id' => $summary->commune?->id ?? $default?->commune_id,
+                // The town typed in the cart ("Intérieur"), else the default address's.
+                'destination_city' => ($summary->commune?->isInterior() ? session('checkout.destination_city') : null) ?? ($sameAddress ? $default?->city : null),
+                'district' => $sameAddress ? $default?->district : null,
+                'landmark' => $sameAddress ? $default?->landmark : null,
             ],
         ]);
     }
 
-    public function store(PlaceOrderRequest $request, PlaceOrder $placeOrder, Analytics $analytics, MetaConversions $conversions, OnlinePayments $payments): RedirectResponse
+    public function store(PlaceOrderRequest $request, PlaceOrder $placeOrder, Analytics $analytics, MetaConversions $conversions, OnlinePayments $payments): RedirectResponse|Response
     {
         $cart = $this->cart->current();
 
@@ -97,26 +111,40 @@ class CheckoutController extends Controller
         }
 
         $request->session()->push(self::PLACED, $order->number);
+        // The next cart, even the same products again, is a new checkout.
+        $request->session()->forget(Analytics::CHECKOUT_KEY);
 
         // Kept for Meta's Conversions API, which reports the sale even if CinetPay alone confirms it (consent only).
         if ($tracking = $conversions->context($request)) {
             $order->forceFill(['tracking' => $tracking])->saveQuietly();
         }
 
-        // Paid online: straight to CinetPay's page; the purchase is reported once the payment is confirmed.
+        // The order is recorded: that is the purchase for Meta, whatever the payment method (once per order, see
+        // Order::claimPurchaseReport(); the payment confirmed later reports nothing more).
+        $order->load('items');
+        $conversions->purchase($order);
+
+        // Paid online: on to CinetPay's page, through a short page where the pixel reports the purchase first.
         if ($order->payment_method->isOnline()) {
-            $analytics->addPaymentInfo($order->load('items'));
+            $analytics->addPaymentInfo($order);
 
             try {
-                return redirect()->away($payments->start($order)->payment_url);
+                $paymentUrl = $payments->start($order)->payment_url;
             } catch (CinetPayException $exception) {
+                $analytics->purchase($order);
+
                 return redirect()->route('checkout.confirmation', $order)->with('payment_error', $exception->getMessage());
             }
+
+            if ($analytics->purchaseOnThisPage($order)) {
+                return response()->view('pages.payment-redirect', ['order' => $order, 'paymentUrl' => $paymentUrl]);
+            }
+
+            return redirect()->away($paymentUrl);
         }
 
         // Reported once, on the confirmation page that follows (a reload does not count it again).
-        $analytics->purchase($order->load('items'));
-        $conversions->purchase($order);
+        $analytics->purchase($order);
 
         return redirect()->route('checkout.confirmation', $order);
     }

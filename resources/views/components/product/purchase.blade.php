@@ -56,7 +56,7 @@
                     <span class="kova-offer__text">
                         <strong>{{ $choice['quantity'] }} article{{ $choice['quantity'] > 1 ? 's' : '' }}</strong>
                         @if ($choice['saving'])
-                            <span class="kova-offer__saving" data-offer-saving>{{ $choice['saving'] }} sur chaque article</span>
+                            <span class="kova-offer__saving" data-offer-saving>{{ $choice['saving_text'] }}</span>
                         @endif
                     </span>
                     @if ($choice['badge'])
@@ -64,9 +64,8 @@
                     @endif
                     <span class="kova-offer__price">
                         <strong data-offer-total>@money($choice['total'])</strong>
-                        @if ($choice['quantity'] > 1)
-                            <del data-offer-regular>@money($default->currentPrice() * $choice['quantity'])</del>
-                        @endif
+                        {{-- The normal price (the "Prix barré" of a promotion, else the price) times the quantity. --}}
+                        <del data-offer-regular @if ($choice['regular'] <= $choice['total']) hidden @endif>@money($choice['regular'])</del>
                     </span>
                 </label>
             @endforeach
@@ -80,6 +79,15 @@
         @if ($open)
             <input type="hidden" name="open" value="{{ $open }}">
         @endif
+        {{-- Bundles holding this product (Offres et bundles › Bundles): the product alone or a bundle, chosen here;
+             a bundle chosen, the buttons below add all its products at the bundle price. --}}
+        @php
+            $bundleOffers = app(\App\Services\Catalog\BundleOffers::class);
+            $productBundles = $default ? $bundleOffers->forProduct($product) : collect();
+        @endphp
+        @if ($productBundles->isNotEmpty())
+            @include('components.product.bundle-choice', ['bundles' => $productBundles, 'bundleOffers' => $bundleOffers, 'default' => $default, 'prefix' => $prefix])
+        @endif
         <label class="visually-hidden" for="{{ $prefix }}-quantity">Quantité</label>
         <x-product.quantity-field :rules="$rules" :id="$prefix.'-quantity'" :stock="$default?->stock" :value="$chosenQuantity"
             :price="$product->variants->count() === 1 ? $default?->currentPrice() : null"
@@ -87,9 +95,13 @@
         @if ($rules->unit !== \App\Enums\SaleUnit::Piece && ! $rules->unit->isMeasured())
             <span class="b3">{{ $rules->unit->symbol($rules->localLabel) }}</span>
         @endif
-        <button type="submit" class="rbt-btn" data-buy @disabled(! $default || $default->stock === 0)>Ajouter au panier</button>
-        <button type="submit" name="buy_now" value="1" class="rbt-btn rbt-btn-border" data-buy @disabled(! $default || $default->stock === 0)>Acheter maintenant</button>
+        {{-- "Acheter maintenant" first, then "Ajouter au panier". --}}
+        <button type="submit" name="buy_now" value="1" class="rbt-btn" data-buy @disabled(! $default || $default->stock === 0)>Acheter maintenant</button>
+        <button type="submit" class="rbt-btn rbt-btn-border" data-buy @disabled(! $default || $default->stock === 0)>Ajouter au panier</button>
     </form>
+
+    {{-- Why pay online, right under the buy buttons, where the shopper decides. --}}
+    <x-pay-perks class="mt--20" />
 
     {{-- The bundles this product belongs to ("Offres et bundles"): bought together for less, added to the cart in one
          click (the pack's own variant). --}}

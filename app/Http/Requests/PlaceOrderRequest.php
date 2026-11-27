@@ -6,6 +6,7 @@ use App\Enums\PaymentMethod;
 use App\Models\Commune;
 use App\Rules\IvorianPhoneNumber;
 use App\Rules\PassesTurnstile;
+use App\Support\InteriorCities;
 use App\Support\PhoneNumber;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -27,7 +28,7 @@ class PlaceOrderRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255'],
             'commune_id' => ['required', 'integer', 'exists:communes,id'],
             // "Intérieur": the parcel is shipped, the town it goes to is required.
-            'destination_city' => [Rule::requiredIf(fn () => $this->destinationIsInterior()), 'nullable', 'string', 'max:100'],
+            'destination_city' => [Rule::requiredIf(fn () => $this->destinationIsInterior()), 'nullable', 'string', 'min:2', 'max:100'],
             'district' => ['required', 'string', 'max:255'],
             'landmark' => ['nullable', 'string', 'max:255'],
             'note' => ['nullable', 'string', 'max:1000'],
@@ -83,7 +84,8 @@ class PlaceOrderRequest extends FormRequest
             'phone' => PhoneNumber::normalize($this->validated('phone')),
             'commune_id' => (int) $this->validated('commune_id'),
             // Kept only for a shipment to the interior (an Abidjan commune ignores a town sent along).
-            'destination_city' => $this->destinationIsInterior() ? trim((string) $this->validated('destination_city')) : null,
+            // The town tidied: "bouake" → "Bouaké" (App\Support\InteriorCities).
+            'destination_city' => $this->destinationIsInterior() ? InteriorCities::normalize($this->validated('destination_city')) : null,
             'marketing_opt_in' => $this->boolean('marketing_opt_in'),
         ];
     }

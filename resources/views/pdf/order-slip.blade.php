@@ -74,9 +74,24 @@
     <table class="totals">
         <tr><td class="right">Sous-total</td><td class="right" style="width: 120px">@money($order->subtotal)</td></tr>
         @if ($order->discount > 0)<tr><td class="right">Remise ({{ $order->coupon_code }})</td><td class="right">-@money($order->discount)</td></tr>@endif
-        <tr><td class="right">Livraison</td><td class="right">{{ $order->shipping_fee === 0 ? 'Offerte' : \App\Support\Money::format($order->shipping_fee) }}</td></tr>
+        <tr><td class="right">Livraison</td><td class="right">@if ($order->shipping_fee === 0)<strong style="color: #0e7d42">Livraison gratuite</strong>@else{{ \App\Support\Money::format($order->shipping_fee) }}@endif</td></tr>
         <tr class="grand"><td class="right"><strong>Total</strong></td><td class="right"><strong>@money($order->total)</strong></td></tr>
         <tr><td class="right muted">{{ $order->payment_method->getLabel() }}</td><td class="right muted">{{ $order->payment_status->getLabel() }}</td></tr>
+    </table>
+
+    {{-- Authenticity, as on the customer's receipt (App\Services\Orders\OrderReceipt). --}}
+    @php($receipt = app(\App\Services\Orders\OrderReceipt::class))
+    @php($qrCode = $receipt->qrCode($order))
+    <table style="width: 100%; margin-top: 18px; border: 1px dashed #c69e3e; background: #fffaf0; border-collapse: collapse">
+        <tr>
+            @if ($qrCode)
+                <td style="width: 90px; padding: 8px; border: none; vertical-align: middle"><img src="{{ $qrCode }}" alt="Code QR de vérification" style="width: 84px; height: 84px"></td>
+            @endif
+            <td style="padding: 8px 10px; border: none; vertical-align: middle; line-height: 1.5">
+                <strong style="color: #021732">Document authentique ?</strong> Scannez ce code QR : la page de {{ config('storefront.name') }} confirme la commande et son montant.<br>
+                <span class="muted">Sans scanner : {{ route('receipts.verify') }}, numéro {{ $order->number }}, code <strong>{{ $receipt->verificationCode($order) }}</strong>.</span>
+            </td>
+        </tr>
     </table>
 </body>
 </html>

@@ -13,7 +13,7 @@ class StoreSettings
     /**
      * Fields of the "contact" group editable from the back-office.
      */
-    public const CONTACT_FIELDS = ['phone', 'whatsapp', 'email', 'address', 'opening_hours'];
+    public const CONTACT_FIELDS = ['phone', 'toll_free', 'whatsapp', 'email', 'address', 'opening_hours'];
 
     /**
      * @return array<string, string>

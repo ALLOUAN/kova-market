@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GoesToTrash;
 use Database\Factories\PromotionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -14,6 +15,8 @@ use Spatie\Activitylog\Support\LogOptions;
 #[Fillable(['title', 'description', 'image', 'location_label', 'url', 'is_visible', 'position', 'starts_at', 'ends_at'])]
 class Promotion extends Model
 {
+    use GoesToTrash;
+
     /** @use HasFactory<PromotionFactory> */
     use HasFactory, LogsActivity;
 

@@ -18,6 +18,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Catalog\BundleOffers;
 use App\Services\Catalog\InsufficientStock;
 use App\Services\Catalog\QuantityOffers;
 use App\Services\Catalog\StockManager;
@@ -25,6 +26,7 @@ use App\Services\Promotions\CouponException;
 use App\Services\Promotions\CouponValidator;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -69,12 +71,18 @@ class PlaceOrder
             }
 
             $number = $this->numbers->next();
-            $lines = $items->map(fn (CartItem $item) => $this->takeStock($item, $number, $user));
+            // Prices read before any stock is taken: a bundle is priced with all its lines.
+            $bundlePrices = $items->mapWithKeys(fn (CartItem $item) => [$item->id => app(BundleOffers::class)->unitPriceInCart($item, $items)]);
+            $lines = $items->map(fn (CartItem $item) => $this->takeStock($item, $number, $user, $bundlePrices[$item->id]));
 
             $subtotal = $lines->sum('line_total');
             $coupon = $cart->coupon_id ? Coupon::lockForUpdate()->find($cart->coupon_id) : null;
-            $discount = $coupon ? $this->couponDiscount($coupon, $items, $details['phone'], $user) : 0;
+            $discount = $coupon ? $this->couponDiscount($coupon, $items, $lines, $details['phone'], $user) : 0;
+            // As in the cart (CartManager::summary): every product « Livraison gratuite » → no fee; a free-delivery code → no
+            // fee, the fee it spared counted as its saving.
+            $productsShipFree = $items->every(fn (CartItem $item) => (bool) $item->variant->product->free_shipping);
             $regularShippingFee = $this->shippingFee($commune, $subtotal);
+            $regularShippingFee = $productsShipFree ? 0 : $regularShippingFee;
             $shippingFee = $coupon?->type === CouponType::FreeShipping ? 0 : $regularShippingFee;
             $total = $subtotal - $discount + $shippingFee;
             $method = PaymentMethod::from($details['payment_method']);
@@ -140,7 +148,7 @@ class PlaceOrder
      *
      * @return array<string, mixed>
      */
-    private function takeStock(CartItem $item, string $number, ?User $user): array
+    private function takeStock(CartItem $item, string $number, ?User $user, ?int $bundlePrice = null): array
     {
         $variant = $item->variant;
         $product = $variant->product;
@@ -163,6 +171,7 @@ class PlaceOrder
         return [
             'product_variant_id' => $variant->getKey(),
             'product_id' => $product->getKey(),
+            'bundle_offer_id' => $bundlePrice !== null ? $item->bundle_offer_id : null,
             'product_name' => $product->name,
             'variant_label' => $variant->attributeValues->isEmpty() ? null : $variant->label(),
             'bundle_contents' => $product->is_bundle ? $this->packContents($product) : null,
@@ -171,11 +180,14 @@ class PlaceOrder
             // Price per displayed unit (per kg, per litre…) and the quantity in base units, with the unit frozen:
             // the total is computed here from the product's price (lowered by its quantity offer), never taken from
             // the browser.
-            'unit_price' => $unitPrice = app(QuantityOffers::class)->unitPrice($variant, $item->quantity),
+            'unit_price' => $unitPrice = $bundlePrice ?? app(QuantityOffers::class)->unitPrice($variant, $item->quantity),
             'quantity' => $item->quantity,
             'sale_unit' => $rules->unit,
             'unit_label' => $rules->localLabel,
-            'line_total' => $rules->lineTotal($unitPrice, $item->quantity),
+            // The quantity offer's own total (a discount on the whole line is counted once, not per article).
+            'line_total' => $bundlePrice !== null
+                ? $rules->lineTotal($unitPrice, $item->quantity)
+                : app(QuantityOffers::class)->lineTotal($variant, $item->quantity),
         ];
     }
 
@@ -203,11 +215,17 @@ class PlaceOrder
      *
      * @param  EloquentCollection<int, CartItem>  $items
      */
-    private function couponDiscount(Coupon $coupon, EloquentCollection $items, string $phone, ?User $user): int
+    /**
+     * The code's discount on the lines as ordered: their prices after the quantity offers and bundles, exactly as the
+     * cart computed it (CartManager::basket), so that the order owes what the customer was shown.
+     *
+     * @param  Collection<int, array{line_total: int}>  $lines  the order lines, in the order of $items
+     */
+    private function couponDiscount(Coupon $coupon, EloquentCollection $items, Collection $lines, string $phone, ?User $user): int
     {
-        $basket = $items->map(fn (CartItem $item) => [
+        $basket = $items->values()->map(fn (CartItem $item, int $index) => [
             'product' => $item->variant->product,
-            'amount' => $item->variant->product->saleQuantity()->lineTotal($item->variant->currentPrice(), $item->quantity),
+            'amount' => (int) $lines->values()[$index]['line_total'],
         ]);
 
         try {

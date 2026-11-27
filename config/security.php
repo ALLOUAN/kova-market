@@ -33,18 +33,20 @@ return [
 
         // The storefront theme and Filament (Alpine.js, Livewire) run inline scripts and styles, hence
         // 'unsafe-inline' and 'unsafe-eval'; the policy still limits where scripts, frames and forms can go.
-        // Google Analytics, Meta and TikTok (F-155) are allowed here but only loaded after consent (analytics.js).
+        // Google Analytics and Ads, Meta, TikTok, Snapchat and Pinterest (F-155) are allowed here but only loaded after consent (analytics.js).
         'directives' => [
             'default-src' => ["'self'"],
             'script-src' => [
                 "'self'", "'unsafe-inline'", "'unsafe-eval'", 'https://challenges.cloudflare.com',
                 'https://www.googletagmanager.com', 'https://connect.facebook.net', 'https://analytics.tiktok.com',
+                'https://sc-static.net', 'https://s.pinimg.com', 'https://www.googleadservices.com', 'https://googleads.g.doubleclick.net',
             ],
             'style-src' => ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://fonts.bunny.net'],
             'font-src' => ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://fonts.bunny.net'],
             'img-src' => [
                 "'self'", 'data:', 'blob:', 'https://ui-avatars.com',
                 'https://www.google-analytics.com', 'https://www.googletagmanager.com', 'https://www.facebook.com', 'https://analytics.tiktok.com',
+                'https://tr.snapchat.com', 'https://ct.pinterest.com', 'https://www.googleadservices.com', 'https://googleads.g.doubleclick.net', 'https://www.google.com',
             ],
             'media-src' => ["'self'"],
             // The back-office's image fields (FilePond) read the image in a worker created from a blob to preview it.
@@ -53,8 +55,9 @@ return [
                 "'self'", 'https://challenges.cloudflare.com',
                 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.googletagmanager.com',
                 'https://www.facebook.com', 'https://connect.facebook.net', 'https://analytics.tiktok.com',
+                'https://tr.snapchat.com', 'https://tr-shadow.snapchat.com', 'https://ct.pinterest.com', 'https://www.googleadservices.com', 'https://googleads.g.doubleclick.net', 'https://www.google.com',
             ],
-            'frame-src' => ["'self'", 'https://challenges.cloudflare.com', 'https://www.google.com'],
+            'frame-src' => ["'self'", 'https://challenges.cloudflare.com', 'https://www.google.com', 'https://td.doubleclick.net'],
             'frame-ancestors' => ["'self'"],
             // The checkout and "Payer maintenant" forms end on CinetPay's payment page (F-060): browsers apply
             // form-action to that redirection too.

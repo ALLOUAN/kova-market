@@ -168,8 +168,8 @@ class ProductForm
                     ->columnSpan(1)
                     ->schema([
                         Toggle::make('free_shipping')
-                            ->label('Livraison offerte')
-                            ->helperText('Affiche « Livraison offerte » sur la carte et la fiche du produit.'),
+                            ->label('Livraison gratuite')
+                            ->helperText('Affiche « Livraison gratuite » sur la fiche du produit, et le client ne paie pas la livraison quand tous les produits de sa commande sont en livraison gratuite (un seul produit payant, et les frais de la zone s’appliquent).'),
                         TextInput::make('return_days')
                             ->label('Délai de retour (jours)')
                             ->helperText('Affiche « N jours pour changer d’avis ». Vide : rien d’affiché.')

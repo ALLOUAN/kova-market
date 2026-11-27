@@ -29,7 +29,7 @@ class OrdersByStatusChart extends ChartWidget
 
     private const COLORS = [
         'recue' => '#c69e3e', 'confirmee' => '#94a3b8', 'en_preparation' => '#64748b', 'expediee' => '#334155',
-        'en_livraison' => '#021732', 'livree' => '#0e7d42', 'annulee' => '#c0362c',
+        'en_livraison' => '#3b5b8f', 'livree' => '#0e7d42', 'annulee' => '#c0362c',
     ];
 
     public static function canView(): bool
@@ -49,6 +49,9 @@ class OrdersByStatusChart extends ChartWidget
                 'data' => $statuses->map(fn (OrderStatus $status) => (int) $counts[$status->value])->all(),
                 'backgroundColor' => $statuses->map(fn (OrderStatus $status) => self::COLORS[$status->value])->all(),
                 'borderWidth' => 0,
+                'borderRadius' => 8,
+                'spacing' => 4,
+                'hoverOffset' => 10,
             ]],
             'labels' => $statuses->map(fn (OrderStatus $status) => $status->getLabel())->all(),
         ];
@@ -63,8 +66,41 @@ class OrdersByStatusChart extends ChartWidget
     {
         return RawJs::make(<<<'JS'
             {
-                cutout: '62%',
-                plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 14 } } },
+                cutout: '74%',
+                radius: '92%',
+                animation: { duration: 900, easing: 'easeOutQuart', animateRotate: true },
+                layout: { padding: 6 },
+                plugins: {
+                    kovaCenter: { label: 'commandes' },
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14, font: { weight: '600' },
+                            generateLabels: (chart) => {
+                                const data = chart.data.datasets[0].data.map(Number);
+                                const total = data.reduce((sum, value) => sum + value, 0) || 1;
+                                return chart.data.labels.map((label, index) => ({
+                                    text: label + ' · ' + Math.round(data[index] / total * 100) + ' %',
+                                    fillStyle: chart.data.datasets[0].backgroundColor[index],
+                                    strokeStyle: chart.data.datasets[0].backgroundColor[index],
+                                    fontColor: getComputedStyle(chart.canvas).color,
+                                    pointStyle: 'circle',
+                                    hidden: ! chart.getDataVisibility(index),
+                                    index,
+                                }));
+                            },
+                        },
+                    },
+                    tooltip: {
+                        backgroundColor: '#021732', titleColor: '#ffffff', bodyColor: '#e2e8f0', cornerRadius: 12, padding: 12, boxPadding: 6, usePointStyle: true,
+                        callbacks: {
+                            label: (context) => {
+                                const total = context.dataset.data.reduce((sum, value) => sum + Number(value), 0) || 1;
+                                return ' ' + context.parsed + ' commande' + (context.parsed > 1 ? 's' : '') + ' · ' + Math.round(context.parsed / total * 100) + ' %';
+                            },
+                        },
+                    },
+                },
                 scales: { x: { display: false }, y: { display: false } },
             }
         JS);

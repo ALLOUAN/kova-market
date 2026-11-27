@@ -236,7 +236,8 @@ class CatalogManagementTest extends TestCase
         Livewire::test(ChildrenRelationManager::class, ['ownerRecord' => $audio, 'pageClass' => EditCategory::class])
             ->assertActionHidden(TestAction::make(DeleteAction::getDefaultName())->table($headphones))
             ->callAction(TestAction::make(DeleteAction::getDefaultName())->table($speakers));
-        $this->assertModelMissing($speakers);
+        // Into the back-office "Corbeille", restorable.
+        $this->assertSoftDeleted($speakers);
     }
 
     public function test_the_third_level_is_the_last_one(): void

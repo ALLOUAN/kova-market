@@ -54,10 +54,14 @@
         if (offer && quantity) {
             const tiers = JSON.parse(offer.dataset.tiers || '[]');
             const choices = [...offer.querySelectorAll('[data-offer-quantity]')];
-            const unitPrice = (price, qty) => {
+            // Same as App\Services\Catalog\QuantityOffers::totalFor: "amount_total" comes off the whole line once,
+            // "amount" off each article, "percent" off each article.
+            const lineTotal = (price, qty) => {
                 const tier = tiers.filter((item) => qty >= item.quantity).pop();
-                if (!tier) return price;
-                return tier.type === 'amount' ? Math.max(0, price - tier.value) : Math.round(price * (100 - Math.min(100, tier.value)) / 100);
+                if (!tier) return price * qty;
+                if (tier.type === 'amount_total') return Math.max(0, price * qty - tier.value);
+                if (tier.type === 'amount') return Math.max(0, price - tier.value) * qty;
+                return Math.round(price * (100 - Math.min(100, tier.value)) / 100) * qty;
             };
             const reprice = () => {
                 const variant = variants.find((item) => String(item.id) === String(find('[data-variant-id]').value));
@@ -65,9 +69,12 @@
                 choices.forEach((input) => {
                     const qty = Number(input.value);
                     const label = input.closest('label');
-                    label.querySelector('[data-offer-total]').textContent = money(unitPrice(variant.price, qty) * qty);
+                    const total = lineTotal(variant.price, qty);
+                    label.querySelector('[data-offer-total]').textContent = money(total);
+                    // Crossed out: the normal price ("Prix barré" of a promotion, else the price) times the quantity.
                     const regular = label.querySelector('[data-offer-regular]');
-                    if (regular) regular.textContent = money(variant.price * qty);
+                    const normal = Math.max(variant.price, variant.compare_at_price || 0) * qty;
+                    if (regular) { regular.textContent = money(normal); regular.hidden = normal <= total; }
                 });
             };
             choices.forEach((input) => input.addEventListener('change', () => {
@@ -81,6 +88,22 @@
             });
             root.querySelectorAll('[data-variant-option]').forEach((input) => input.addEventListener('change', reprice));
             reprice();
+        }
+
+        // Bundles: with a bundle chosen, the cart buttons add the whole bundle; the quantity field and the quantity
+        // offer only make sense for the product alone, and only the chosen bundle's variant choices are sent.
+        const bundleChoice = find('[data-bundle-choice]');
+        if (bundleChoice) {
+            const syncBundle = () => {
+                const chosen = bundleChoice.querySelector('[data-bundle-radio]:checked')?.value || '';
+                const quantityField = find('[data-quantity]');
+                if (quantityField) quantityField.hidden = chosen !== '';
+                if (offer) offer.hidden = chosen !== '';
+                bundleChoice.querySelectorAll('[data-bundle-of]').forEach((select) => { select.disabled = select.dataset.bundleOf !== chosen; });
+                bundleChoice.querySelectorAll('.kbd__option').forEach((option) => option.classList.toggle('is-chosen', option.querySelector('[data-bundle-radio]')?.checked));
+            };
+            bundleChoice.addEventListener('change', syncBundle);
+            syncBundle();
         }
 
         root.querySelectorAll('[data-variant-option]').forEach((input) => input.addEventListener('change', render));
@@ -154,6 +177,31 @@
         modal.querySelector('[data-stock-alert-variant]').value = '';
         modal.querySelector('[data-stock-alert-name]').textContent = button?.dataset.productName ? `« ${button.dataset.productName} »` : 'ce produit';
     });
+
+    /**
+     * "Payez en ligne" band (order form and product pages): the reasons follow one another every 2.5 seconds; on the
+     * order form a click chooses online payment.
+     */
+    const initPayPerks = (perks) => {
+        const items = [...perks.querySelectorAll('.kova-pay-perks__item')];
+        let current = 0;
+        if (perks.dataset.choose) {
+            perks.addEventListener('click', () => {
+                const radio = document.getElementById(perks.dataset.choose);
+                if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); radio.closest('label')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+            });
+        }
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || items.length < 2) return;
+        setInterval(() => {
+            const leaving = items[current];
+            leaving.classList.remove('is-active');
+            leaving.classList.add('is-leaving');
+            setTimeout(() => leaving.classList.remove('is-leaving'), 600);
+            current = (current + 1) % items.length;
+            items[current].classList.add('is-active');
+        }, 2500);
+    };
+    document.querySelectorAll('[data-pay-perks]').forEach(initPayPerks);
 
     document.querySelectorAll('[data-purchase]').forEach(initPurchase);
     document.querySelectorAll('[data-offers-carousel]').forEach(initOffersCarousel);

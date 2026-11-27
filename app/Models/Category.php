@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GoesToTrash;
 use App\Models\Concerns\RedirectsOldSlugs;
 use App\Services\Storefront\Market;
 use Database\Factories\CategoryFactory;
@@ -19,6 +20,18 @@ use Spatie\Activitylog\Support\LogOptions;
 #[Fillable(['parent_id', 'name', 'slug', 'icon', 'tagline', 'badge_label', 'badge_variant', 'image', 'promo', 'is_featured', 'is_visible', 'position', 'meta_title', 'meta_description'])]
 class Category extends Model
 {
+    use GoesToTrash;
+
+    /**
+     * Set aside while in the back-office "Corbeille", so that a new record can take it.
+     *
+     * @return array<string, int>
+     */
+    protected static function trashUniqueColumns(): array
+    {
+        return ['slug' => 255];
+    }
+
     /** @use HasFactory<CategoryFactory> */
     use HasFactory, LogsActivity, RedirectsOldSlugs;
 

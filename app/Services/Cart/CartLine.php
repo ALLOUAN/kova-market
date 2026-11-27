@@ -5,6 +5,7 @@ namespace App\Services\Cart;
 use App\Models\CartItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Catalog\BundleOffers;
 use App\Services\Catalog\QuantityOffers;
 use App\Support\SaleQuantity;
 
@@ -49,11 +50,32 @@ class CartLine
     }
 
     /**
-     * The variant's price, lowered by the product's quantity offer when the line reaches one of its tiers.
+     * The bundle price of a line bought in a bundle (while the bundle is whole), else the variant's price lowered by
+     * the product's quantity offer when the line reaches one of its tiers.
      */
     public function unitPrice(): int
     {
-        return app(QuantityOffers::class)->unitPrice($this->variant, $this->quantity);
+        return $this->bundlePrice() ?? app(QuantityOffers::class)->unitPrice($this->variant, $this->quantity);
+    }
+
+    /**
+     * The discounted price of this line in its bundle, or null.
+     */
+    public function bundlePrice(): ?int
+    {
+        if ($this->item->bundle_group === null || ! $this->available) {
+            return null;
+        }
+
+        return app(BundleOffers::class)->unitPriceInCart($this->item, $this->item->cart->items);
+    }
+
+    /**
+     * "Bundle : Le bundle complet · Économisez 25 %" for a line priced in its bundle.
+     */
+    public function bundleLabel(): ?string
+    {
+        return $this->bundlePrice() !== null ? 'Bundle : '.app(BundleOffers::class)->label($this->item->bundleOffer) : null;
     }
 
     /**
@@ -61,14 +83,25 @@ class CartLine
      */
     public function offerLabel(): ?string
     {
+        if ($this->item->bundle_group !== null) {
+            return null;
+        }
+
         $tier = app(QuantityOffers::class)->tierFor($this->product, $this->quantity);
 
-        return $tier ? QuantityOffers::discountLabel($tier).' par article (offre dès '.$tier['quantity'].')' : null;
+        return $tier ? QuantityOffers::discountText($tier).' (offre dès '.$tier['quantity'].')' : null;
     }
 
+    /**
+     * The line's amount: its bundle price, else its quantity offer (a discount on the whole line counted once).
+     */
     public function total(): int
     {
-        return $this->saleQuantity()->lineTotal($this->unitPrice(), $this->quantity);
+        $bundlePrice = $this->bundlePrice();
+
+        return $bundlePrice !== null
+            ? $this->saleQuantity()->lineTotal($bundlePrice, $this->quantity)
+            : app(QuantityOffers::class)->lineTotal($this->variant, $this->quantity);
     }
 
     /** Articles in the cart count: the pieces, or one for a line sold by weight or volume. */

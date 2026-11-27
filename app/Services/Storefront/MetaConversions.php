@@ -18,6 +18,7 @@ class MetaConversions
 {
     /** The store's events (GA4 names, as App\Services\Storefront\Analytics records them) in Meta's vocabulary. */
     public const EVENTS = [
+        'page_view' => 'PageView',
         'view_item' => 'ViewContent',
         'add_to_cart' => 'AddToCart',
         'begin_checkout' => 'InitiateCheckout',
@@ -78,12 +79,13 @@ class MetaConversions
     }
 
     /**
-     * The sale, once: at the order for cash on delivery, at CinetPay's confirmation for online payments, which may
-     * come from CinetPay's server alone. Uses what was kept on the order when it was placed.
+     * The sale, once: when the order is recorded, whatever the payment method (CinetPay's confirmation, called too,
+     * finds it already reported). Uses what was kept on the order when it was placed.
      */
     public function purchase(Order $order): void
     {
-        if (! $this->enabled() || empty($order->tracking)) {
+        // Once per order, kept on the order itself: a second call (a late CinetPay notification, a retry) sends nothing.
+        if (! $this->enabled() || empty($order->tracking) || ! $order->claimPurchaseReport('purchase_reported_at')) {
             return;
         }
 

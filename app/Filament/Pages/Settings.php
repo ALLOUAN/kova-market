@@ -17,6 +17,8 @@ use App\Services\Storefront\HomePageService;
 use App\Services\Storefront\Market;
 use App\Services\Storefront\ProductViewers;
 use App\Services\Storefront\StoreSettings;
+use App\Support\OrderAlerts;
+use App\Support\PhoneNumber;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Hidden;
@@ -36,6 +38,7 @@ use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use UnitEnum;
@@ -72,7 +75,16 @@ class Settings extends Page
     protected static ?int $navigationSort = 1;
 
     /** Audience measurement identifiers (F-155), read by App\Services\Storefront\Analytics. */
-    private const ANALYTICS_FIELDS = ['ga4_id', 'meta_pixel_id', 'tiktok_pixel_id', 'search_console_token', 'bing_token'];
+    private const ANALYTICS_FIELDS = ['ga4_id', 'meta_pixel_id', 'tiktok_pixel_id', 'search_console_token', 'bing_token', 'facebook_domain_token'];
+
+    /** The networks of the "Autres pixels" list (Analytics::PIXEL_LISTS): name, identifier format, example. */
+    private const PIXEL_NETWORKS = [
+        'meta_pixel_more' => ['label' => 'Meta (Facebook, Instagram)', 'pattern' => '/^\d{5,20}$/', 'example' => '1257883716146456'],
+        'tiktok_pixel_more' => ['label' => 'TikTok', 'pattern' => '/^[A-Z0-9]{10,30}$/', 'example' => 'CQ1AB2CD3EF4GH5IJ6KL'],
+        'snapchat_pixels' => ['label' => 'Snapchat', 'pattern' => '/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i', 'example' => '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d'],
+        'pinterest_tags' => ['label' => 'Pinterest', 'pattern' => '/^\d{10,20}$/', 'example' => '2612345678901'],
+        'google_ads' => ['label' => 'Google Ads (conversion Achat)', 'pattern' => '/^AW-\d{6,15}(\/[A-Za-z0-9_-]{4,40})?$/i', 'example' => 'AW-123456789/AbCdEfGh123'],
+    ];
 
     /** Icons offered for the "Payez en ligne" reasons of the checkout (Font Awesome names). */
     private const PERK_ICONS = [
@@ -132,6 +144,7 @@ class Settings extends Page
             'notifications' => [
                 'whatsapp' => Messaging::whatsappEnabled(),
                 'sms' => Messaging::smsEnabled(),
+                'staff_whatsapp' => OrderAlerts::whatsappNumbers(),
             ],
             'whatsapp_content' => collect(config('whatsapp.templates'))->mapWithKeys(fn (array $template, string $key) => [$key => Setting::get("whatsapp.twilio_content.{$key}")])->all(),
             'cookies' => [
@@ -147,7 +160,12 @@ class Settings extends Page
                 'subtitle' => Setting::get('market.subtitle'),
                 'banner' => Setting::get('market.banner'),
             ],
-            'analytics' => collect(self::ANALYTICS_FIELDS)->mapWithKeys(fn (string $field) => [$field => Setting::get("analytics.{$field}")])->all(),
+            'analytics' => [
+                ...collect(self::ANALYTICS_FIELDS)->mapWithKeys(fn (string $field) => [$field => Setting::get("analytics.{$field}")])->all(),
+            ],
+            'pixels' => collect(Analytics::PIXEL_LISTS)
+                ->flatMap(fn (string $network) => array_map(fn (string $id) => ['network' => $network, 'id' => $id], Analytics::pixelList($network)))
+                ->all(),
             // The values in use (settings laid over config/storefront.php by ConfigOverrides).
             'identity' => [
                 'name' => config('storefront.name'),
@@ -221,6 +239,11 @@ class Settings extends Page
                                     ->columns(2)
                                     ->schema([
                                         TextInput::make('contact.phone')->label('Téléphone')->tel()->maxLength(30),
+                                        TextInput::make('contact.toll_free')
+                                            ->label('Numéro d’appel du pied de page')
+                                            ->helperText('Sous « Appel depuis un fixe ou un mobile. », en bas du site.')
+                                            ->tel()
+                                            ->maxLength(30),
                                         TextInput::make('contact.whatsapp')
                                             ->label('Numéro WhatsApp')
                                             ->helperText('Format international, par exemple 2250700000000.')
@@ -389,8 +412,8 @@ class Settings extends Page
                                     ->columns(2)
                                     ->schema([
                                         TextInput::make('delivery.free_shipping_threshold')
-                                            ->label('Livraison offerte à partir de')
-                                            ->helperText('Montant du panier (hors livraison). Vide : pas de livraison offerte.')
+                                            ->label('Livraison gratuite à partir de')
+                                            ->helperText('Montant du panier (hors livraison). Vide : pas de livraison gratuite.')
                                             ->integer()
                                             ->minValue(0)
                                             ->suffix('FCFA'),
@@ -462,6 +485,16 @@ class Settings extends Page
                                         Toggle::make('notifications.sms')
                                             ->label('SMS')
                                             ->helperText('À laisser désactivé tant qu’aucun fournisseur SMS n’est branché.'),
+                                        TagsInput::make('notifications.staff_whatsapp')
+                                            ->label('Numéros WhatsApp de l’équipe à prévenir de chaque nouvelle commande')
+                                            ->helperText('Ex. 07 01 02 03 04 : chaque numéro reçoit le numéro de la commande, le client, le montant, la commune et le lien vers la commande (modèle kova_nouvelle_commande_equipe ci-dessous).')
+                                            ->placeholder('Ajouter un numéro')
+                                            ->nestedRecursiveRules(['string', fn () => function (string $attribute, mixed $value, \Closure $fail): void {
+                                                if (! PhoneNumber::isValid((string) $value)) {
+                                                    $fail("« {$value} » n’est pas un numéro ivoirien valide.");
+                                                }
+                                            }])
+                                            ->columnSpanFull(),
                                         Placeholder::make('notifications.whatsapp_state')
                                             ->label('État de WhatsApp')
                                             ->content(fn () => match (config('services.whatsapp.driver')) {
@@ -544,7 +577,7 @@ class Settings extends Page
                                     ->schema([
                                         Toggle::make('cookies.always')
                                             ->label('Afficher le bandeau même sans outil de mesure')
-                                            ->helperText('Désactivé : sans Google Analytics, Meta ni TikTok, aucun bandeau (les cookies de la boutique elle-même, panier et connexion, n’en demandent pas).')
+                                            ->helperText('Désactivé : sans aucun outil de mesure ni pixel, aucun bandeau (les cookies de la boutique elle-même, panier et connexion, n’en demandent pas).')
                                             ->columnSpanFull(),
                                         TextInput::make('cookies.title')->label('Titre')->placeholder(Analytics::BANNER_TEXTS['title'])->maxLength(80),
                                         TextInput::make('cookies.accept')->label('Bouton pour accepter')->placeholder(Analytics::BANNER_TEXTS['accept'])->maxLength(30),
@@ -557,8 +590,6 @@ class Settings extends Page
                                     ->columns(2)
                                     ->schema([
                                         TextInput::make('analytics.ga4_id')->label('Google Analytics 4 (ID de mesure)')->placeholder('G-XXXXXXXXXX')->regex('/^G-[A-Z0-9]{4,20}$/')->maxLength(30),
-                                        TextInput::make('analytics.meta_pixel_id')->label('Pixel Meta (Facebook, Instagram)')->regex('/^\d{5,20}$/')->maxLength(20),
-                                        TextInput::make('analytics.tiktok_pixel_id')->label('Pixel TikTok')->regex('/^[A-Z0-9]{10,30}$/')->maxLength(30),
                                         TextInput::make('analytics.search_console_token')
                                             ->label('Google Search Console (code de validation)')
                                             ->helperText('Le contenu de la balise « google-site-verification » proposée par Google.')
@@ -569,6 +600,52 @@ class Settings extends Page
                                             ->helperText('Le contenu de la balise « msvalidate.01 » proposée par Bing (vaut aussi pour Yahoo, DuckDuckGo et Ecosia).')
                                             ->regex('/^[A-Fa-f0-9]{20,64}$/')
                                             ->maxLength(64),
+                                        TextInput::make('analytics.facebook_domain_token')
+                                            ->label('Meta (code de validation du domaine)')
+                                            ->helperText('Le contenu de la balise « facebook-domain-verification » proposée par Meta (Paramètres de l’entreprise › Domaines). Prouve à Meta que le site vous appartient.')
+                                            ->regex('/^[A-Za-z0-9]{20,64}$/')
+                                            ->maxLength(64),
+                                    ]),
+                                Section::make('Pixels publicitaires')
+                                    ->description('Chaque visite, ajout au panier et commande est envoyé à tous les pixels de cette section. Chargés seulement après l’accord du visiteur.')
+                                    ->columns(2)
+                                    ->schema([
+                                        TextInput::make('analytics.meta_pixel_id')
+                                            ->label('Pixel Meta principal (Facebook, Instagram)')
+                                            ->helperText('Celui qui reçoit aussi les ventes envoyées par le serveur (API Conversions).')
+                                            ->regex('/^\d{5,20}$/')
+                                            ->maxLength(20),
+                                        TextInput::make('analytics.tiktok_pixel_id')->label('Pixel TikTok principal')->regex('/^[A-Z0-9]{10,30}$/')->maxLength(30),
+                                        Repeater::make('pixels')
+                                            ->label('Autres pixels')
+                                            ->helperText('Autant de pixels que nécessaire, de chaque réseau : un autre pixel Meta ou TikTok (une autre page, une agence), Snapchat, Pinterest, Google Ads.')
+                                            ->schema([
+                                                Select::make('network')
+                                                    ->label('Réseau')
+                                                    ->options(collect(self::PIXEL_NETWORKS)->map(fn (array $network) => $network['label'])->all())
+                                                    ->default('meta_pixel_more')
+                                                    ->live()
+                                                    ->required(),
+                                                TextInput::make('id')
+                                                    ->label('Identifiant')
+                                                    ->placeholder(fn (Get $get) => self::PIXEL_NETWORKS[$get('network')]['example'] ?? null)
+                                                    ->required()
+                                                    ->maxLength(80)
+                                                    ->rule(fn (Get $get) => function (string $attribute, mixed $value, \Closure $fail) use ($get): void {
+                                                        $network = self::PIXEL_NETWORKS[$get('network')] ?? null;
+
+                                                        if ($network && ! preg_match($network['pattern'], trim((string) $value))) {
+                                                            $fail("Format attendu pour {$network['label']} : {$network['example']}");
+                                                        }
+                                                    }),
+                                            ])
+                                            ->table([
+                                                TableColumn::make('Réseau')->width('35%'),
+                                                TableColumn::make('Identifiant')->markAsRequired(),
+                                            ])
+                                            ->addActionLabel('Ajouter un pixel')
+                                            ->defaultItems(0)
+                                            ->columnSpanFull(),
                                     ]),
                             ]),
                     ]),
@@ -603,6 +680,9 @@ class Settings extends Page
             'payment.online_perks_badge' => $state['payment']['online_perks_badge'] ?? null,
             'payment.online_perks' => json_encode(array_values($state['payment']['online_perks'] ?? []), JSON_UNESCAPED_UNICODE),
             ...collect(self::ANALYTICS_FIELDS)->mapWithKeys(fn (string $field) => ["analytics.{$field}" => $state['analytics'][$field] ?? null])->all(),
+            ...collect(Analytics::PIXEL_LISTS)->mapWithKeys(fn (string $network) => ["analytics.{$network}" => self::list(
+                collect($state['pixels'] ?? [])->where('network', $network)->pluck('id')->map(fn ($id) => trim((string) $id))->unique()->values()->all(),
+            )])->all(),
             'identity.name' => $state['identity']['name'] ?? null,
             'identity.description' => $state['identity']['description'] ?? null,
             'identity.about' => $state['identity']['about'] ?? null,
@@ -629,6 +709,7 @@ class Settings extends Page
             'orders.weigh_tolerance' => $state['orders']['weigh_tolerance'] ?? null,
             'notifications.whatsapp' => ($state['notifications']['whatsapp'] ?? true) ? '1' : '0',
             'notifications.sms' => ($state['notifications']['sms'] ?? false) ? '1' : '0',
+            'notifications.staff_whatsapp' => self::list(array_map(fn ($phone) => PhoneNumber::normalize((string) $phone) ?? (string) $phone, $state['notifications']['staff_whatsapp'] ?? [])),
             ...collect(config('whatsapp.templates'))->mapWithKeys(fn (array $template, string $key) => ["whatsapp.twilio_content.{$key}" => $state['whatsapp_content'][$key] ?? null])->all(),
             'cookies.always' => ($state['cookies']['always'] ?? true) ? '1' : '0',
             ...collect(array_keys(Analytics::BANNER_TEXTS))->mapWithKeys(fn (string $key) => ["cookies.{$key}" => $state['cookies'][$key] ?? null])->all(),

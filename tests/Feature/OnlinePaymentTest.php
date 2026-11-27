@@ -129,11 +129,16 @@ class OnlinePaymentTest extends TestCase
         $this->get('/commande')->assertOk()->assertSeeText('Paiement en ligne')->assertSeeText('CinetPay')
             // The reasons to pay online, under the payment methods; a click chooses online payment.
             ->assertSeeText('Aucune monnaie à préparer pour le livreur')
-            ->assertSee('data-choose="payment-cinetpay"', false);
+            ->assertSee('data-choose="payment-cinetpay"', false)
+            // Online payment is the choice ticked by default.
+            ->assertSee('id="payment-cinetpay" name="payment_method" value="cinetpay" checked', false)
+            ->assertDontSee('value="paiement_livraison" checked', false);
 
         config(['services.cinetpay.api_key' => null]);
 
-        $this->get('/commande')->assertOk()->assertDontSeeText('Paiement en ligne')->assertDontSeeText('Aucune monnaie à préparer pour le livreur');
+        // Without CinetPay: payment on delivery, ticked.
+        $this->get('/commande')->assertOk()->assertDontSeeText('Paiement en ligne')->assertDontSeeText('Aucune monnaie à préparer pour le livreur')
+            ->assertSee('value="paiement_livraison" checked', false);
         $this->placeOrder()->assertSessionHasErrors('payment_method');
         $this->assertSame(0, Order::count());
     }
@@ -146,7 +151,7 @@ class OnlinePaymentTest extends TestCase
         Livewire::test(Settings::class)
             ->fillForm([
                 'payment.online_perks_badge' => 'Offre en ligne',
-                'payment.online_perks' => [['icon' => 'gift', 'text' => 'Livraison offerte en payant en ligne']],
+                'payment.online_perks' => [['icon' => 'gift', 'text' => 'Livraison gratuite en payant en ligne']],
             ])
             ->call('save')
             ->assertHasNoFormErrors();
@@ -155,13 +160,20 @@ class OnlinePaymentTest extends TestCase
         $this->addToCart();
         $this->get('/commande')->assertOk()
             ->assertSeeText('Offre en ligne')
-            ->assertSeeText('Livraison offerte en payant en ligne')
+            ->assertSeeText('Livraison gratuite en payant en ligne')
             ->assertSee('fa-gift', false)
             ->assertDontSeeText('Aucune monnaie à préparer pour le livreur');
+
+        // The product pages show the same band, under the buy buttons, as information.
+        $this->get($this->product->url())->assertOk()
+            ->assertSeeText('Livraison gratuite en payant en ligne')
+            ->assertSee('kova-pay-perks--info', false)
+            ->assertSeeText('page sécurisée de CinetPay');
 
         // No reason left: no band.
         Setting::store(['payment.online_perks' => '[]']);
         $this->get('/commande')->assertOk()->assertDontSeeText('Offre en ligne');
+        $this->get($this->product->url())->assertOk()->assertDontSee('kova-pay-perks--info', false);
     }
 
     public function test_the_whole_journey_from_the_cart_to_the_confirmed_payment(): void
@@ -211,25 +223,38 @@ class OnlinePaymentTest extends TestCase
         $this->get(route('checkout.confirmation', $order))->assertOk()->assertSeeText('Paiement reçu : votre commande est enregistrée.');
     }
 
-    public function test_meta_hears_of_the_sale_from_cinetpay_s_notification_even_if_the_customer_never_comes_back(): void
+    public function test_an_online_order_is_a_purchase_for_meta_as_soon_as_it_is_recorded_and_only_once(): void
     {
         Setting::store(['analytics.meta_pixel_id' => '123456789012345']);
         config(['services.meta.conversions_token' => 'capi-token']);
         Http::fake(['graph.facebook.com/*' => Http::response(['events_received' => 1])]);
         $this->withUnencryptedCookie('kova_consent', 'granted');
 
-        $payment = $this->orderPaidOnline();
+        $this->addToCart();
+        $response = $this->placeOrder()->assertOk();
+        $payment = Payment::sole();
+        $number = $payment->order->number;
         $meta = fn () => Http::recorded(fn (Request $request) => str_contains($request->url(), 'graph.facebook.com'))
             ->map(fn (array $pair) => $pair[0]['data'][0]['event_name'].' '.$pair[0]['data'][0]['event_id'])->values()->all();
-        $number = $payment->order->number;
-        $this->assertStringStartsWith('AddToCart ', $meta()[0]);
-        $this->assertSame("AddPaymentInfo payment-info-{$number}", $meta()[1]);
 
+        // « Valider ma commande », the order recorded: Purchase from the server at once, before any payment.
+        $this->assertContains("Purchase purchase-{$number}", $meta());
+        $this->assertContains("AddPaymentInfo payment-info-{$number}", $meta());
+
+        // And from the pixel, on the short page that then goes on to CinetPay, with the same id.
+        preg_match('#window\.kovaAnalytics = (.*?);</script>#s', $response->getContent(), $matches);
+        $browser = collect(json_decode($matches[1], true)['events'])->firstWhere('name', 'purchase');
+        $this->assertSame(["purchase-{$number}", $payment->order->total], [$browser['id'], $browser['params']['value']]);
+        $response->assertSee('https://secure.cinetpay.net/payment/pay-token-1', false)->assertSeeText('Continuer vers le paiement');
+
+        // The payment confirmed (twice), the customer back from CinetPay: nothing more.
         $this->cinetPayStatus = [100, 'SUCCESS'];
         $this->postJson('/paiement/cinetpay/notification', ['notify_token' => 'notify-secret-1', 'merchant_transaction_id' => $payment->merchant_transaction_id]);
         $this->postJson('/paiement/cinetpay/notification', ['notify_token' => 'notify-secret-1', 'merchant_transaction_id' => $payment->merchant_transaction_id]);
+        $this->get(route('payments.return', $payment));
+        preg_match('#window\.kovaAnalytics = (.*?);</script>#s', $this->get(route('checkout.confirmation', $payment->order))->getContent(), $matches);
 
-        // Sent once, from CinetPay's call, with the id the confirmation page would give the browser.
+        $this->assertNotContains('purchase', array_column(json_decode($matches[1], true)['events'], 'name'));
         $this->assertSame(["Purchase purchase-{$number}"], array_values(array_filter($meta(), fn (string $event) => str_starts_with($event, 'Purchase'))));
     }
 

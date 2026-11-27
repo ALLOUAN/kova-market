@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\GoesToTrash;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,6 +17,7 @@ use Spatie\Activitylog\Support\LogOptions;
 #[Fillable(['author_name', 'city', 'content', 'rating', 'is_verified', 'is_published', 'position'])]
 class Testimonial extends Model
 {
+    use GoesToTrash;
     use LogsActivity;
 
     public function getActivitylogOptions(): LogOptions

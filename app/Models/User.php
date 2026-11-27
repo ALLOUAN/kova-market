@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\Role;
 use App\Enums\SupportTicketStatus;
+use App\Models\Concerns\RecordsWhoDeleted;
 use App\Notifications\AccountSecurityAlert;
 use App\Services\Account\AccountEraser;
 use App\Support\PhoneNumber;
@@ -43,7 +44,7 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, HasEmailAuthentication
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, HasRoles, InteractsWithEmailAuthentication, LogsActivity, Notifiable, SoftDeletes, TwoFactorAuthenticatable;
+    use HasApiTokens, HasFactory, HasRoles, InteractsWithEmailAuthentication, LogsActivity, Notifiable, RecordsWhoDeleted, SoftDeletes, TwoFactorAuthenticatable;
 
     /**
      * A changed password, e-mail or phone is reported to the former e-mail and phone (F-147), whatever the way it

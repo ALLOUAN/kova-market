@@ -83,7 +83,7 @@ class CouponTest extends TestCase
 
         $this->post('/panier/commune', ['commune_id' => $this->cocody->id]);
         $this->applyCoupon('LIVRAISON');
-        $this->get('/panier')->assertSeeText('Offerte')->assertSeeText("30\u{00A0}000\u{00A0}FCFA");
+        $this->get('/panier')->assertSeeText('Livraison gratuite')->assertSeeText('Livraison gratuite avec le code')->assertSeeText("30\u{00A0}000\u{00A0}FCFA");
         $this->placeOrder();
 
         $order = Order::sole();
