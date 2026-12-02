@@ -175,6 +175,26 @@ class MetaConversionsTest extends TestCase
         $this->assertCount(2, $this->metaEvents('InitiateCheckout'));
     }
 
+    public function test_two_visitors_with_the_same_cart_are_two_checkouts_for_meta(): void
+    {
+        $ids = [];
+
+        foreach ([1, 2] as $visitor) {
+            // A new browser each time: its own session, cookies and cart.
+            $this->flushSession();
+            $this->defaultCookies = [];
+            $this->unencryptedCookies = [];
+            $this->withUnencryptedCookie('kova_consent', 'granted');
+            $this->post('/panier/articles', ['product_id' => $this->product->id, 'quantity' => 1]);
+            $this->withCookie(CartManager::COOKIE, Cart::query()->latest('id')->first()->token);
+            $ids[] = collect($this->events($this->get('/commande')))->firstWhere('name', 'begin_checkout')['id'];
+        }
+
+        // Meta merges events sharing an id: the same product bought by two customers must not count once.
+        $this->assertNotSame($ids[0], $ids[1]);
+        $this->assertSame($ids, array_column($this->metaEvents('InitiateCheckout'), 'event_id'));
+    }
+
     public function test_a_purchase_is_reported_once_whatever_comes_after_the_order(): void
     {
         $this->withUnencryptedCookie('kova_consent', 'granted');
@@ -211,6 +231,45 @@ class MetaConversionsTest extends TestCase
         ]);
         $this->assertSame($browser->first()['id'], $server[0]['event_id']);
         $this->assertCount(1, $this->metaEvents('CommandeLivree'));
+    }
+
+    public function test_the_purchase_survives_a_background_request_between_the_order_and_its_confirmation(): void
+    {
+        $this->withUnencryptedCookie('kova_consent', 'granted');
+        $this->post('/panier/articles', ['product_id' => $this->product->id, 'quantity' => 1]);
+        $this->withCookie(CartManager::COOKIE, Cart::sole()->token);
+        $this->get('/commande');
+        $this->post('/commande', [
+            'customer_name' => 'Koffi Yao', 'phone' => '0701020304', 'commune_id' => $this->commune->id,
+            'district' => 'Riviera 2', 'payment_method' => 'paiement_livraison', 'terms' => '1',
+        ]);
+        $order = Order::sole();
+
+        // On a phone, leaving the phone field by touching "Valider ma commande" sends the contact details for the
+        // abandoned cart: that request lands between the order and its confirmation page.
+        $this->postJson('/panier/contact', ['customer_name' => 'Koffi Yao', 'phone' => '0701020304']);
+
+        $purchase = collect($this->events($this->get("/commande/{$order->number}/merci")))->firstWhere('name', 'purchase');
+        $this->assertNotNull($purchase);
+        $this->assertSame(["purchase-{$order->number}", $order->total], [$purchase['id'], $purchase['params']['value']]);
+    }
+
+    public function test_an_old_order_seen_again_is_not_reported_as_a_new_purchase(): void
+    {
+        $this->withUnencryptedCookie('kova_consent', 'granted');
+        $this->post('/panier/articles', ['product_id' => $this->product->id, 'quantity' => 1]);
+        $this->withCookie(CartManager::COOKIE, Cart::sole()->token);
+        $this->post('/commande', [
+            'customer_name' => 'Koffi Yao', 'phone' => '0701020304', 'commune_id' => $this->commune->id,
+            'district' => 'Riviera 2', 'payment_method' => 'paiement_livraison', 'terms' => '1',
+        ]);
+        $order = Order::sole();
+
+        // Placed before its confirmation was ever shown here (e.g. before this version): looked at two days later.
+        $this->travel(2)->days();
+
+        $this->assertNotContains('purchase', array_column($this->events($this->get("/commande/{$order->number}/merci")), 'name'));
+        $this->assertNull($order->refresh()->purchase_shown_at);
     }
 
     public function test_an_order_refused_is_not_a_purchase(): void

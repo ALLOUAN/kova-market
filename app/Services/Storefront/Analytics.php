@@ -378,8 +378,7 @@ class Analytics
         $params = [...$this->value($items), 'coupon' => $summary->couponApplies() ? $summary->coupon->code : null];
 
         // Once per cart content: a reload of the order form, or its return after a field error, is not a new
-        // checkout. A changed cart (another product, quantity or code) is. The id follows the content, so that Meta
-        // merges the copies of the same checkout too.
+        // checkout. A changed cart (another product, quantity or code) is.
         $fingerprint = substr(hash('sha256', json_encode([$params['value'], $params['coupon'], array_map(fn (array $item) => [$item['item_id'], $item['quantity']], $items)])), 0, 20);
 
         if (session()->get(self::CHECKOUT_KEY) === $fingerprint) {
@@ -387,21 +386,34 @@ class Analytics
         }
 
         session()->put(self::CHECKOUT_KEY, $fingerprint);
-        $this->track('begin_checkout', $params, 'checkout-'.$fingerprint);
+
+        // The id is this visitor's own (Meta merges every event sharing an id: two customers ordering the same
+        // product must stay two checkouts); the browser and the server send it alike, so Meta keeps one of the two.
+        $this->track('begin_checkout', $params, 'checkout-'.substr(hash('sha256', session()->getId().'|'.$fingerprint), 0, 20));
     }
 
+    /** An order older than this, shown again (from the account), is not a sale to report any more. */
+    public const PURCHASE_WINDOW_HOURS = 24;
+
     /**
-     * The sale on the next page. Its server copy goes through MetaConversions::purchase(), with the same id.
+     * The sale, on the order's confirmation page, the first time it is shown. Its server copy goes through
+     * MetaConversions::purchase(), with the same id.
+     *
+     * Decided from the order itself, not handed over in the session: a background request of the order form (the
+     * contact details kept for an abandoned cart, sent when a field is left, e.g. by touching "Valider ma
+     * commande") could write the session back over the event and lose it.
      */
     public function purchase(Order $order): void
     {
-        // Once per order, kept on the order itself (not in the session): coming back later, from another device or
-        // after logging in, shows the order without reporting it again.
-        if (! $this->enabled() || ! $order->claimPurchaseReport('purchase_shown_at')) {
+        // Once per order, kept on the order itself: a reload, coming back later, from another device or after
+        // logging in, shows the order without reporting it again.
+        if (! $this->enabled()
+            || $order->created_at?->lt(now()->subHours(self::PURCHASE_WINDOW_HOURS))
+            || ! $order->claimPurchaseReport('purchase_shown_at')) {
             return;
         }
 
-        $this->trackOnNextPage('purchase', self::purchaseParams($order), self::purchaseEventId($order), toServer: false);
+        $this->track('purchase', self::purchaseParams($order->loadMissing('items')), self::purchaseEventId($order), toServer: false);
     }
 
     /**

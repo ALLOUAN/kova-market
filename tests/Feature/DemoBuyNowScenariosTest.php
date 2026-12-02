@@ -36,6 +36,7 @@ class DemoBuyNowScenariosTest extends TestCase
     public function test_each_demo_product_goes_where_it_should_with_buy_now(): void
     {
         $this->seed(DemoBuyNowScenariosSeeder::class);
+        $listing = $this->get('/categorie/'.DemoBuyNowScenariosSeeder::CATEGORY)->assertOk();
 
         foreach (DemoBuyNowScenariosSeeder::EXPECTED as $slug => $destination) {
             // A new visitor for each product: an empty cart.
@@ -43,9 +44,13 @@ class DemoBuyNowScenariosTest extends TestCase
             $this->app->forgetScopedInstances();
             $product = Product::where('slug', $slug)->sole();
 
-            $response = $this->post('/panier/articles', ['variant_id' => $product->defaultVariant->id, 'buy_now' => 1]);
+            // The card's « Acheter »: the order form at once, or the product page to choose first.
+            $destination === 'commande'
+                ? $listing->assertSee('name="buy_now" value="1" aria-label="Acheter « '.e($product->name).' »"', false)
+                : $listing->assertSee('href="'.$product->url().'" aria-label="Acheter « '.e($product->name).' »', false);
 
-            $response->assertRedirect($destination === 'commande' ? '/commande' : '/panier');
+            // From the product page, « Acheter maintenant »: always the order form, without the cart page.
+            $this->post('/panier/articles', ['variant_id' => $product->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/commande');
             Cart::query()->delete();
             $this->withCookie(CartManager::COOKIE, '');
         }

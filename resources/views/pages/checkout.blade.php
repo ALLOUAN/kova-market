@@ -153,13 +153,13 @@
                             <legend class="h5 mb--16">Paiement</legend>
                             {{-- Pay now online (CinetPay) or on delivery: one card per method, the whole card is clickable. --}}
                             @php
-                                // Online payment ticked by default when it is offered (CinetPay configured), else payment on delivery.
-                                $defaultPayment = (collect($paymentMethods)->first(fn ($method) => $method->isOnline()) ?? \App\Enums\PaymentMethod::CashOnDelivery)->value;
+                                // Payment on delivery ticked by default (the store's choice); online payment offered next.
+                                $defaultPayment = \App\Enums\PaymentMethod::CashOnDelivery->value;
                                 $networks = collect(config('storefront.payment_methods'))->filter(fn ($network) => filled($network['logo'] ?? null) && file_exists(public_path($network['logo'])));
                             @endphp
                             <div class="kova-pay-options">
-                                {{-- Online payment shown first, and ticked by default. --}}
-                                @foreach (collect($paymentMethods)->sortByDesc(fn ($method) => $method->isOnline()) as $method)
+                                {{-- Payment on delivery first, and ticked by default; online payment second. --}}
+                                @foreach (collect($paymentMethods)->sortBy(fn ($method) => $method->isOnline()) as $method)
                                     <label class="kova-pay-option" for="payment-{{ $method->value }}">
                                         <input type="radio" id="payment-{{ $method->value }}" name="payment_method" value="{{ $method->value }}" @checked(old('payment_method', $defaultPayment) === $method->value)>
                                         <span class="kova-pay-icon" aria-hidden="true"><i class="fa-solid {{ $method->isOnline() ? 'fa-mobile-screen' : 'fa-truck' }}"></i></span>
@@ -195,9 +195,9 @@
                             @error('payment_method')<span class="d-block mt--4 b4 rbt-text-color-danger">{{ $message }}</span>@enderror
                         </fieldset>
 
-                        {{-- F-053: explicit consent, separate optional marketing opt-in. --}}
+                        {{-- F-053: consent ticked by default (the store's choice), still required and untickable; kept as the customer left it when the form comes back with an error. Separate optional marketing opt-in. --}}
                         <div class="rbt-check-group mb--8">
-                            <input type="checkbox" id="terms" name="terms" value="1" @checked(old('terms')) required>
+                            <input type="checkbox" id="terms" name="terms" value="1" @checked(session()->hasOldInput() ? old('terms') : true) required>
                             {{-- One span: the theme lays the label out as a flex row, which spread the links apart. --}}
                             <label for="terms"><span>J’accepte les <a href="{{ route('pages.show', 'conditions-generales-de-vente') }}" target="_blank">conditions générales de vente</a> et la <a href="{{ route('pages.show', 'politique-de-confidentialite') }}" target="_blank">politique de confidentialité</a>.<span class="rbt-text-color-danger">*</span></span></label>
                         </div>
@@ -225,6 +225,88 @@
 @endsection
 
 @push('scripts')
+    {{-- − / + and the bin of "Votre commande": a script of its own, in plain older JavaScript (no ?., async, fetch),
+         set up first, so that neither an older phone's browser nor an error elsewhere in the page leaves them dead. The
+         cart changes, then "Votre commande" is drawn again (the details typed in the form stay); an emptied cart goes
+         home; a line gone meanwhile (another tab, an expired session) reloads the page as it now stands. --}}
+    <script>
+        (function () {
+            var summaryUrl = @json(route('checkout.summary'));
+            var busy = false;
+
+            function closest(element, attribute) {
+                while (element && element.nodeType === 1) {
+                    if (element.hasAttribute(attribute)) return element;
+                    element = element.parentNode;
+                }
+                return null;
+            }
+
+            function token() {
+                var input = document.querySelector('form[action="{{ route('checkout.store') }}"] input[name="_token"]');
+                return input ? input.value : '';
+            }
+
+            function send(method, url, body, accept, done) {
+                var xhr = new XMLHttpRequest();
+                xhr.open(method, url, true);
+                xhr.setRequestHeader('Accept', accept);
+                xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+                if (body !== null) {
+                    xhr.setRequestHeader('Content-Type', 'application/json');
+                    xhr.setRequestHeader('X-CSRF-TOKEN', token());
+                }
+                xhr.onload = function () { done(xhr.status, xhr.responseText); };
+                xhr.onerror = function () { window.location.reload(); };
+                xhr.send(body);
+            }
+
+            function change(button, method, body) {
+                if (busy) return;
+                busy = true;
+                var box = closest(button, 'data-checkout-summary');
+                if (box) box.className += ' is-busy';
+
+                send(method, button.getAttribute('data-checkout-qty') || button.getAttribute('data-checkout-remove'), JSON.stringify(body), 'application/json', function (status, text) {
+                    if (status < 200 || status >= 300) {
+                        window.location.reload();
+                        return;
+                    }
+                    var answer = {};
+                    try { answer = JSON.parse(text) || {}; } catch (error) {}
+                    if (answer.redirect) {
+                        window.location.assign(answer.redirect);
+                        return;
+                    }
+                    send('GET', summaryUrl + (summaryUrl.indexOf('?') === -1 ? '?' : '&') + '_=' + new Date().getTime(), null, 'text/html', function (summaryStatus, html) {
+                        if (summaryStatus !== 200 || !box) {
+                            window.location.reload();
+                            return;
+                        }
+                        box.outerHTML = html;
+                        busy = false;
+                        // Delivery fee and total of the chosen commune, worked out again (script below).
+                        if (window.kovaCheckoutRender) {
+                            try { window.kovaCheckoutRender(); } catch (error) {}
+                        }
+                        if (answer.message && window.kovaFlash) window.kovaFlash(answer.message, 'info');
+                    });
+                });
+            }
+
+            document.addEventListener('click', function (event) {
+                var quantity = closest(event.target, 'data-checkout-qty');
+                var remove = closest(event.target, 'data-checkout-remove');
+                if (quantity && !quantity.disabled) {
+                    event.preventDefault();
+                    change(quantity, 'PATCH', { quantity: Number(quantity.getAttribute('data-quantity')) });
+                } else if (remove) {
+                    event.preventDefault();
+                    change(remove, 'DELETE', {});
+                }
+            });
+        })();
+    </script>
     <script>
         // Name, phone and e-mail are kept with the cart as they are typed (on leaving a field), so that a cart left
         // here can be reminded on WhatsApp.
@@ -233,7 +315,8 @@
             if (!form || !window.fetch) return;
             let last = '';
             const send = () => {
-                const data = { customer_name: form.customer_name?.value || '', phone: form.phone?.value || '', email: form.email?.value || '' };
+                const value = (name) => (form[name] ? form[name].value : '') || '';
+                const data = { customer_name: value('customer_name'), phone: value('phone'), email: value('email') };
                 const key = JSON.stringify(data);
                 if (key === last || !data.phone.replace(/\D/g, '')) return;
                 last = key;
@@ -244,7 +327,7 @@
                     keepalive: true,
                 }).catch(() => {});
             };
-            ['customer_name', 'phone', 'email'].forEach((name) => form[name]?.addEventListener('change', send));
+            ['customer_name', 'phone', 'email'].forEach((name) => form[name] && form[name].addEventListener('change', send));
         })();
 
         // "Payez en ligne" band: turned by assets/js/storefront.js, as on the product pages.
@@ -371,39 +454,18 @@
 
             let rendered = false;
             select.addEventListener('change', render);
-            render();
+            // Also called by the − / + script above, once "Votre commande" is drawn again.
+            window.kovaCheckoutRender = render;
+            try {
+                render();
+            } catch (error) {
+                // The amounts stay as the server wrote them; the rest of the page keeps working.
+                console.error(error);
+            }
             rendered = true;
 
-            // Quantities changed here, without leaving the page (the details typed in the form stay): − / + and the bin
-            // change the cart, then "Votre commande" is drawn again; an emptied cart goes home.
-            const token = document.querySelector('form[action="{{ route('checkout.store') }}"] input[name="_token"]').value;
-            const headers = { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' };
-            const change = async (button, method, body) => {
-                const box = button.closest('[data-checkout-summary]');
-                box.classList.add('is-busy');
-                try {
-                    const response = await fetch(button.dataset.checkoutQty || button.dataset.checkoutRemove, { method, headers, credentials: 'same-origin', body: JSON.stringify(body) });
-                    const answer = response.ok ? await response.json() : {};
-                    if (answer.redirect) {
-                        window.location.assign(answer.redirect);
-                        return;
-                    }
-                    const fresh = await fetch(@json(route('checkout.summary')), { headers: { Accept: 'text/html' }, credentials: 'same-origin', cache: 'no-store' });
-                    box.outerHTML = await fresh.text();
-                    render();
-                    if (answer.message && window.kovaFlash) window.kovaFlash(answer.message, 'info');
-                } catch (error) {
-                    window.location.reload();
-                }
-            };
-            document.querySelector('.kova-summary').addEventListener('click', (event) => {
-                const quantity = event.target.closest('[data-checkout-qty]');
-                const remove = event.target.closest('[data-checkout-remove]');
-                if (quantity && !quantity.disabled) change(quantity, 'PATCH', { quantity: Number(quantity.dataset.quantity) });
-                if (remove) change(remove, 'DELETE', {});
-            });
-
-            document.querySelector('[data-saved-address]')?.addEventListener('change', (event) => {
+            const savedAddress = document.querySelector('[data-saved-address]');
+            savedAddress && savedAddress.addEventListener('change', (event) => {
                 const option = event.target.selectedOptions[0];
                 if (!option.value) {
                     return;

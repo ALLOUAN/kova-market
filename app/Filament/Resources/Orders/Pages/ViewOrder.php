@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Filament\Resources\Orders\OrderResource;
+use App\Filament\Resources\Orders\Tables\OrdersTable;
 use App\Filament\Support\QuantityInput;
 use App\Models\Courier;
 use App\Models\Order;
@@ -58,6 +59,7 @@ class ViewOrder extends ViewRecord
                 ->map(fn (OrderStatus $status) => $this->stepAction($status, $statuses))
                 ->all(),
             $this->weighInAction(),
+            OrdersTable::shareAction()->label('Partager sur WhatsApp'),
             // F-123: the back-office can always give the delivery to another courier, or put it back in the queue.
             Action::make('assignCourier')
                 ->label(fn (Order $record) => $record->courier_id ? 'Changer de livreur' : 'Confier à un livreur')

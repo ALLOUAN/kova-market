@@ -15,7 +15,7 @@ async function placeCashOrder(page) {
     await page.locator('#customer_name').fill('Awa Koné');
     await page.locator('#phone').fill('07 01 02 03 04');
     await page.locator('#district').fill('Riviera 2');
-    // Payment on delivery (online payment is ticked by default).
+    // Payment on delivery (ticked by default; ticked again to be sure).
     await tick(page, '#payment-paiement_livraison');
     await tick(page, '#terms');
     await page.getByRole('button', { name: 'Valider ma commande' }).click();
@@ -24,7 +24,7 @@ async function placeCashOrder(page) {
     return page.url().match(/KM-\d{6}-\d{4}/)[0];
 }
 
-test('un bundle choisi sur la fiche produit arrive groupé au panier, puis dans le récapitulatif de commande', async ({ page }) => {
+test('un bundle choisi sur la fiche produit arrive groupé directement dans le récapitulatif de commande', async ({ page }) => {
     const slug = serverValue("App\\Models\\BundleOffer::where('is_active', true)->with('items.product')->first()->items->first()->product->slug");
     await page.goto(`/produit/${slug}`);
 
@@ -38,12 +38,9 @@ test('un bundle choisi sur la fiche produit arrive groupé au panier, puis dans 
     await expect(page.locator('[data-quantity]')).toBeHidden();
     await press(page, page.getByRole('button', { name: 'Acheter maintenant' }));
 
-    // A product with offers: the cart first, with no window over it, then « Commander ».
-    await expect(page).toHaveURL(/\/panier$/);
-    await expect(page.locator('.modal.show')).toHaveCount(0);
-    await expect(page.locator('.kova-cart__tag').first()).toContainText('Bundle');
-    await press(page, page.locator('.kova-summary a.kova-summary__submit'));
+    // Chosen on the product page: straight to the order form, without the cart page nor a window over it.
     await expect(page).toHaveURL(/\/commande$/);
+    await expect(page.locator('.modal.show')).toHaveCount(0);
     const summary = page.locator('.kova-summary');
     await expect(summary.getByRole('heading', { name: 'Votre commande' })).toBeVisible();
     await expect(summary.locator('.kova-summary__tag').first()).toContainText('Bundle');

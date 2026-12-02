@@ -7,7 +7,6 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Services\Payments\CinetPayException;
 use App\Services\Payments\OnlinePayments;
-use App\Services\Storefront\Analytics;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -44,7 +43,7 @@ class PaymentController extends Controller
      * The outcome comes from CinetPay's status check, not from the URL. The customer who placed the order goes on to
      * its confirmation; anyone else (another browser after the operator's app) sees the outcome only.
      */
-    public function back(Request $request, Payment $payment, Analytics $analytics): RedirectResponse|View
+    public function back(Request $request, Payment $payment): RedirectResponse|View
     {
         try {
             $payment = $this->payments->synchronize($payment, 'return');
@@ -59,12 +58,8 @@ class PaymentController extends Controller
             default => ['payment_status', 'Votre paiement est en cours de confirmation par CinetPay. Cette page se met à jour dès qu’il est confirmé.'],
         };
 
+        // The sale was reported when the order was recorded (or is, by the confirmation page): not again here.
         if (CheckoutController::isVisibleTo($request, $order)) {
-            if ($payment->status === TransactionStatus::Succeeded && ! $request->session()->has("purchase_reported.{$order->number}")) {
-                $request->session()->put("purchase_reported.{$order->number}", true);
-                $analytics->purchase($order->load('items'));
-            }
-
             return redirect()->route('checkout.confirmation', $order)->with($message[0], $message[1]);
         }
 

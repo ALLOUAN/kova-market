@@ -8,7 +8,6 @@ use App\Models\Commune;
 use App\Models\Coupon;
 use App\Services\Cart\CartException;
 use App\Services\Cart\CartManager;
-use App\Services\Catalog\ProductOffers;
 use App\Services\Promotions\CouponException;
 use App\Services\Storefront\Analytics;
 use App\Support\InteriorCities;
@@ -39,6 +38,10 @@ class CartController extends Controller
     public function store(AddToCartRequest $request, Analytics $analytics): RedirectResponse|JsonResponse
     {
         $bundle = $request->bundle();
+
+        // "Acheter maintenant": this product alone, straight to the order form, the cart left aside (CartManager::
+        // startExpress). "Ajouter au panier": the cart, an unfinished express purchase joining it first.
+        $request->boolean('buy_now') ? $this->cart->startExpress() : $this->cart->endExpress();
 
         try {
             if ($bundle) {
@@ -71,13 +74,10 @@ class CartController extends Controller
             ]);
         }
 
-        // "Acheter maintenant": straight to the order form only for a plain purchase (no offer or promotion, a single
-        // product, no variants: ProductOffers::goesThroughCart); otherwise the cart, to choose and check before ordering.
-        // No "ajouté au panier" window either way: the article is right there, and the window would be in the way.
+        // "Acheter maintenant": the offer, formula, option or bundle was chosen on the product page, and the order form
+        // shows them again with the total: straight there, without the cart page.
         if ($request->boolean('buy_now')) {
-            return $bundle || app(ProductOffers::class)->goesThroughCart($request->variant())
-                ? redirect()->route('cart.show')
-                : redirect()->route('checkout.show');
+            return redirect()->route('checkout.show');
         }
 
         return back()

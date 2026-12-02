@@ -40,6 +40,13 @@ class CartManager
      */
     public const MAX_QUANTITY = 100_000;
 
+    /**
+     * Session key of the express purchase ("Acheter maintenant"): a cart of its own holding only the product being
+     * bought, used by the order form instead of the visitor's cart, which is left aside untouched. Leaving the order
+     * form for another page (EndExpressPurchase) or adding to the cart puts the product back in the cart.
+     */
+    public const EXPRESS = 'cart.express';
+
     private ?Cart $cart = null;
 
     /** Request the cached cart belongs to: the instance may outlive a request (tests, long-running workers). */
@@ -291,6 +298,78 @@ class CartManager
     }
 
     /**
+     * "Acheter maintenant": a new express cart becomes the current one, for this product alone (the commune already
+     * chosen in the cart kept). A previous express purchase left unfinished joins the cart first.
+     */
+    public function startExpress(): Cart
+    {
+        $this->endExpress();
+        $main = $this->current();
+
+        $this->cart = Cart::create([
+            'token' => (string) Str::uuid(),
+            'commune_id' => $main?->commune_id,
+            'expires_at' => now()->addDays(Cart::LIFETIME_DAYS),
+        ]);
+        $this->resolvedFor = spl_object_id($this->request());
+        $this->request()->session()->put(self::EXPRESS, $this->cart->token);
+
+        return $this->cart;
+    }
+
+    public function inExpress(): bool
+    {
+        return $this->request()->hasSession() && $this->request()->session()->has(self::EXPRESS);
+    }
+
+    /**
+     * The express purchase ends: its product joins the visitor's cart (when it was left unfinished), or nothing
+     * is kept ($keep false: the order was placed).
+     */
+    public function endExpress(bool $keep = true): void
+    {
+        if (! $this->inExpress()) {
+            return;
+        }
+
+        $express = $this->expressCart();
+        $this->request()->session()->forget(self::EXPRESS);
+        $this->resolvedFor = null;
+
+        // Gone, or somehow the visitor's own cart too (its cookie): nothing to move, nothing to delete.
+        if (! $express || $this->find()?->is($express)) {
+            $this->resolvedFor = null;
+
+            return;
+        }
+
+        $main = null;
+
+        DB::transaction(function () use ($express, $keep, &$main): void {
+            if ($keep && $express->items()->exists()) {
+                $main = $this->currentOrCreate();
+                $this->moveItems($express, $main);
+                // The contact typed on the order form stays for the abandoned-cart reminder.
+                $main->update([
+                    'commune_id' => $main->commune_id ?? $express->commune_id,
+                    'contact_name' => $main->contact_name ?? $express->contact_name,
+                    'contact_phone' => $main->contact_phone ?? $express->contact_phone,
+                    'contact_email' => $main->contact_email ?? $express->contact_email,
+                    'checkout_started_at' => $main->checkout_started_at ?? $express->checkout_started_at,
+                ]);
+            }
+
+            $express->items()->delete();
+            $express->delete();
+        });
+
+        // The visitor's cart is the current one again for the rest of this request (a cart just made for the
+        // product has no cookie on this request yet).
+        $this->cart = $main?->refresh();
+        $this->resolvedFor = $main ? spl_object_id($this->request()) : null;
+    }
+
+    /**
      * At sign-in, the guest cart joins the customer's cart (quantities added, capped to the stock).
      */
     public function mergeGuestCartInto(User $user): void
@@ -310,18 +389,7 @@ class CartManager
                 return;
             }
 
-            foreach ($guest->items()->with('variant')->get() as $item) {
-                // Bundle lines move as they are, their group kept.
-                if ($item->bundle_group !== null) {
-                    $item->update(['cart_id' => $owned->getKey()]);
-
-                    continue;
-                }
-
-                $line = $owned->items()->whereNull('bundle_group')->firstOrNew(['product_variant_id' => $item->product_variant_id]);
-                $line->quantity = $this->cap(($line->exists ? $line->quantity : 0) + $item->quantity, $item->variant);
-                $line->save();
-            }
+            $this->moveItems($guest, $owned);
 
             $owned->update([
                 'commune_id' => $owned->commune_id ?? $guest->commune_id,
@@ -384,8 +452,41 @@ class CartManager
         );
     }
 
+    /**
+     * The lines of one cart join another: quantities added (capped to the stock), bundle lines moved as they are.
+     */
+    private function moveItems(Cart $from, Cart $to): void
+    {
+        foreach ($from->items()->with('variant')->get() as $item) {
+            // Bundle lines move as they are, their group kept.
+            if ($item->bundle_group !== null) {
+                $item->update(['cart_id' => $to->getKey()]);
+
+                continue;
+            }
+
+            $line = $to->items()->whereNull('bundle_group')->firstOrNew(['product_variant_id' => $item->product_variant_id]);
+            $line->quantity = $this->cap(($line->exists ? $line->quantity : 0) + $item->quantity, $item->variant);
+            $line->save();
+        }
+    }
+
+    private function expressCart(): ?Cart
+    {
+        $token = $this->inExpress() ? $this->request()->session()->get(self::EXPRESS) : null;
+
+        return is_string($token)
+            ? Cart::where('token', $token)->whereNull('user_id')->where('expires_at', '>=', now())->first()
+            : null;
+    }
+
     private function find(): ?Cart
     {
+        // An express purchase under way: its own cart, the visitor's one left aside.
+        if ($express = $this->expressCart()) {
+            return $express;
+        }
+
         if ($user = $this->request()->user()) {
             return Cart::where('user_id', $user->getKey())->first();
         }
@@ -422,7 +523,8 @@ class CartManager
     {
         $cart->update(['expires_at' => now()->addDays(Cart::LIFETIME_DAYS)]);
 
-        if (! $cart->user_id) {
+        // The express cart lives in the session: the cookie keeps pointing to the visitor's own cart.
+        if (! $cart->user_id && ! ($this->inExpress() && $this->request()->session()->get(self::EXPRESS) === $cart->token)) {
             $this->rememberInCookie($cart);
         }
     }

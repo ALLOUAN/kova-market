@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\ApplyStoreSettings;
 use App\Http\Middleware\CanonicalHost;
+use App\Http\Middleware\EndExpressPurchase;
 use App\Http\Middleware\EnsureCourier;
 use App\Http\Middleware\MaintenanceMode;
 use App\Http\Middleware\ProtectPreproduction;
@@ -51,6 +52,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [MaintenanceMode::class]);
         // Audience of the storefront, without cookies (dashboard "Audience du site"): after the session, to leave the team out.
         $middleware->web(append: [RecordSiteVisit::class]);
+        // "Acheter maintenant" left for another page: the product joins the cart (CartManager::startExpress).
+        $middleware->web(append: [EndExpressPurchase::class]);
         $middleware->prepend(ProtectPreproduction::class);
         // The host's front server (LWS) handles https and passes visits on in plain http with X-Forwarded-* headers:
         // trusted, so that a visit made in https is seen as https (secure cookies, URLs, the redirect below).

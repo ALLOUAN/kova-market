@@ -64,8 +64,9 @@ if [ "${1:-}" = "--check" ]; then
     exit 0
 fi
 
-LABEL="${1:?Usage : ftp-deploy.sh <nom> <fichiers…> | --zip <archive> | --check}"; shift
+LABEL="${1:?Usage : ftp-deploy.sh <nom> <fichiers…> [--run \"<commande artisan>\"] | --zip <archive> | --check}"; shift
 FILES=()
+RUN=()
 
 if [ "${1:-}" = "--zip" ]; then
     ARCHIVE="${2:?Archive manquante}"
@@ -75,12 +76,16 @@ if [ "${1:-}" = "--zip" ]; then
     while IFS= read -r file; do FILES+=("${file#./}"); done < <(cd "$SOURCE" && find . -type f | sort)
 else
     SOURCE="$ROOT_DIR"
-    FILES=("$@")
+    # --run "<artisan command>": a one-off command run on the server after the caches (see FinishDeploy::RUNNABLE).
+    RUN=()
+    while [ "$#" -gt 0 ]; do
+        if [ "$1" = "--run" ]; then RUN+=("${2:?Commande manquante après --run}"); shift 2; else FILES+=("$1"); shift; fi
+    done
 fi
 
-[ "${#FILES[@]}" -gt 0 ] || { echo "Aucun fichier à envoyer." >&2; exit 1; }
+[ "${#FILES[@]}" -gt 0 ] || [ "${#RUN[@]}" -gt 0 ] || { echo "Aucun fichier à envoyer." >&2; exit 1; }
 
-for file in "${FILES[@]}"; do
+for file in "${FILES[@]+"${FILES[@]}"}"; do
     case "$file" in
         .env|.env.*|*/.env|storage/*|vendor/*|node_modules/*) echo "Refusé (jamais envoyé par ce script) : $file" >&2; exit 1 ;;
     esac
@@ -88,7 +93,7 @@ for file in "${FILES[@]}"; do
 done
 
 echo "Envoi de ${#FILES[@]} fichier(s) vers $HOST/$REMOTE"
-for file in "${FILES[@]}"; do
+for file in "${FILES[@]+"${FILES[@]}"}"; do
     name="$(basename "$file")"
     "${CURL[@]}" --ftp-create-dirs -T "$SOURCE/$file" "$BASE_URL/$file.envoi" \
         -Q "-RNFR $name.envoi" -Q "-RNTO $name"
@@ -97,6 +102,7 @@ done
 
 # Last: the request to finish, picked up by the scheduler within a minute.
 printf '%s\n' "$LABEL" > "$WORK/pending"
+for command in "${RUN[@]+"${RUN[@]}"}"; do printf 'artisan %s\n' "$command" >> "$WORK/pending"; done
 "${CURL[@]}" --ftp-create-dirs -T "$WORK/pending" "$BASE_URL/storage/app/private/deploy/pending"
 echo "Fichiers envoyés. Le serveur termine (migrations, caches) à sa prochaine minute…"
 

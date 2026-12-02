@@ -370,7 +370,7 @@ class BackOfficeCorrectionsTest extends TestCase
             ->assertActionMounted(TestAction::make('preview')->table($cart));
 
         $message = app(AbandonedCarts::class)->message($cart->load('items.variant.product'));
-        $this->assertStringStartsWith('Bonjour Yao 👋', $message);
+        $this->assertStringStartsWith('Bonjour Yao,', $message);
         $this->assertStringContainsString('« Lampe »', $message);
         $this->assertStringContainsString(route('cart.resume', $cart->token), $message);
     }

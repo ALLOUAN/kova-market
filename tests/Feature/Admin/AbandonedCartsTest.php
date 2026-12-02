@@ -55,14 +55,15 @@ class AbandonedCartsTest extends TestCase
         Livewire::test(ListAbandonedCarts::class)
             ->assertCanSeeTableRecords([$abandoned])
             ->assertCanNotSeeTableRecords([$recent])
-            ->callAction('message', ['message' => 'Coucou {prenom}, vos {articles} ({total}) : {lien}', 'delay' => 30]);
+            ->callAction('message', ['message' => 'Coucou {prenom} 👋 vos {articles} ({total}) : {lien}', 'delay' => 30]);
 
         $this->assertSame('30', Setting::get('carts.abandoned_after'));
 
         $response = $this->get(route('filament.admin.abandoned-carts.whatsapp', $abandoned));
 
-        $expected = 'Coucou Awa, vos « Enceinte » (80'."\u{00A0}".'000'."\u{00A0}".'FCFA) : '.route('cart.resume', $abandoned->token);
-        $response->assertRedirect('https://wa.me/2250701020304?text='.rawurlencode($expected));
+        $expected = 'Coucou Awa vos « Enceinte » (80'."\u{00A0}".'000'."\u{00A0}".'FCFA) : '.route('cart.resume', $abandoned->token);
+        // The emoji is taken out: WhatsApp on a computer would show "�".
+        $response->assertRedirect('https://api.whatsapp.com/send?phone=2250701020304&text='.rawurlencode($expected));
         $this->assertSame(1, $abandoned->fresh()->reminders_count);
         $this->assertNotNull($abandoned->fresh()->reminded_at);
     }

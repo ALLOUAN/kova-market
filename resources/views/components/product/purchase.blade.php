@@ -72,7 +72,7 @@
         </fieldset>
     @endif
 
-    {{-- The selected variant goes to the cart; "Acheter maintenant" continues to the cart page. --}}
+    {{-- "Acheter maintenant": the choice made here, straight to the order form (this product alone); "Ajouter au panier": the cart. --}}
     <form method="POST" action="{{ route('cart.items.store') }}" data-cart-form class="d-flex flex-wrap align-items-center gap-3 mt--24">
         @csrf
         <input type="hidden" name="variant_id" value="{{ $default?->id }}" data-variant-id>

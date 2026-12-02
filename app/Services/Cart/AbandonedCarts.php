@@ -7,6 +7,7 @@ use App\Models\CartItem;
 use App\Models\Setting;
 use App\Support\Money;
 use App\Support\PhoneNumber;
+use App\Support\WhatsAppLink;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -20,7 +21,8 @@ class AbandonedCarts
     /** A cart untouched for this long, without order, counts as abandoned. */
     public const DEFAULT_DELAY_MINUTES = 60;
 
-    public const DEFAULT_MESSAGE = "Bonjour {prenom} 👋\n\nVous avez laissé {articles} dans votre panier KOVA MARKET ({total}).\n\nIls vous attendent encore : finalisez votre commande en un clic 👉 {lien}\n\nUne question ? Répondez simplement à ce message, nous sommes là pour vous aider.";
+    // No emoji: WhatsApp Web and Desktop show them as "�" in a prefilled message (App\Support\WhatsAppLink).
+    public const DEFAULT_MESSAGE = "Bonjour {prenom},\n\nVous avez laissé {articles} dans votre panier KOVA MARKET ({total}).\n\nIls vous attendent encore : finalisez votre commande en un clic ici : {lien}\n\nUne question ? Répondez simplement à ce message, nous sommes là pour vous aider.";
 
     /** Words of the message replaced for each customer. */
     public const PLACEHOLDERS = [
@@ -103,7 +105,7 @@ class AbandonedCarts
     {
         $phone = PhoneNumber::normalize($this->contact($cart)['phone']);
 
-        return $phone ? 'https://wa.me/'.ltrim($phone, '+').'?text='.rawurlencode($this->message($cart)) : null;
+        return $phone ? WhatsAppLink::to($phone, $this->message($cart)) : null;
     }
 
     /**

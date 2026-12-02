@@ -29,7 +29,9 @@ class ProductOffers
     }
 
     /**
-     * Straight to the order form, or through the cart first.
+     * Something to choose first (an offer, a formula, a bundle, an option) or to see (a promotion): "Acheter" on a
+     * card or a banner opens the product page; otherwise it goes straight to the order form. From the product page,
+     * "Acheter maintenant" always goes straight to the order form (CartController::store).
      */
     public function goesThroughCart(ProductVariant $variant): bool
     {

@@ -41,7 +41,7 @@ class CheckoutController extends Controller
             ->header('Cache-Control', 'no-store');
     }
 
-    public function show(Request $request, Analytics $analytics): View|RedirectResponse
+    public function show(Request $request, Analytics $analytics): Response|RedirectResponse
     {
         $summary = $this->cart->summary();
 
@@ -71,7 +71,9 @@ class CheckoutController extends Controller
         $default = $addresses->firstWhere('is_default', true);
         $sameAddress = $summary->commune === null || $summary->commune->id === $default?->commune_id;
 
-        return view('pages.checkout', [
+        // Never shown again from the browser's memory (back button): the order as it stands now, with its current
+        // lines, so that − / + always act on them.
+        return response()->view('pages.checkout', [
             'summary' => $summary,
             'communes' => Commune::deliverable()->with('zone')->get()->groupBy(fn (Commune $commune) => $commune->zone->name),
             'paymentMethods' => PaymentMethod::available(),
@@ -89,7 +91,7 @@ class CheckoutController extends Controller
                 'district' => $sameAddress ? $default?->district : null,
                 'landmark' => $sameAddress ? $default?->landmark : null,
             ],
-        ]);
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function store(PlaceOrderRequest $request, PlaceOrder $placeOrder, Analytics $analytics, MetaConversions $conversions, OnlinePayments $payments): RedirectResponse|Response
@@ -109,6 +111,9 @@ class CheckoutController extends Controller
         if ($request->boolean('save_address')) {
             $request->user()?->saveAddressFromOrder($order);
         }
+
+        // An express purchase is over: the visitor's own cart, left aside, is theirs again as it was.
+        $this->cart->endExpress(keep: false);
 
         $request->session()->push(self::PLACED, $order->number);
         // The next cart, even the same products again, is a new checkout.
@@ -131,8 +136,7 @@ class CheckoutController extends Controller
             try {
                 $paymentUrl = $payments->start($order)->payment_url;
             } catch (CinetPayException $exception) {
-                $analytics->purchase($order);
-
+                // The confirmation page reports the purchase.
                 return redirect()->route('checkout.confirmation', $order)->with('payment_error', $exception->getMessage());
             }
 
@@ -143,15 +147,16 @@ class CheckoutController extends Controller
             return redirect()->away($paymentUrl);
         }
 
-        // Reported once, on the confirmation page that follows (a reload does not count it again).
-        $analytics->purchase($order);
-
+        // Reported once, by the confirmation page that follows (a reload does not count it again).
         return redirect()->route('checkout.confirmation', $order);
     }
 
-    public function confirmation(Request $request, Order $order, CustomerProgress $progress): View
+    public function confirmation(Request $request, Order $order, CustomerProgress $progress, Analytics $analytics): View
     {
         abort_unless(self::isVisibleTo($request, $order), 404);
+
+        // The sale, the first time its confirmation is shown (unless the page before CinetPay already reported it).
+        $analytics->purchase($order);
 
         // A payment under way is checked with CinetPay on each (self-refreshing) visit, the notification may be late.
         if ($order->awaitsOnlinePayment() && $attempt = $order->payments()->whereIn('status', [TransactionStatus::Initiated, TransactionStatus::Pending])->first()) {

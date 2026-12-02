@@ -17,6 +17,8 @@ use App\Services\Finance\FinancePeriod;
 use App\Services\Orders\OrderStatusException;
 use App\Services\Orders\OrderStatusManager;
 use App\Support\Money;
+use App\Support\OrderShare;
+use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
@@ -139,6 +141,7 @@ class OrdersTable
             ])
             ->recordActions([
                 ViewAction::make()->label('Ouvrir'),
+                self::shareAction(),
             ])
             ->toolbarActions([
                 self::processSelected(),
@@ -327,6 +330,20 @@ class OrdersTable
      * "Supprimer la sélection": cancelled orders only, moved to the trash (soft delete, "Restaurer" brings them back).
      * Delivered or ongoing orders stay: they carry the takings, the stock and the couriers' cash.
      */
+    /**
+     * "Partager sur WhatsApp": the order written out, WhatsApp opened to pick who receives it (App\Support\OrderShare).
+     * Also at the top of an order's page.
+     */
+    public static function shareAction(): Action
+    {
+        return Action::make('shareWhatsApp')
+            ->label('Partager')
+            ->tooltip('Partager la commande sur WhatsApp')
+            ->icon('heroicon-o-share')
+            ->color('success')
+            ->url(fn (Order $record) => OrderShare::url($record), shouldOpenInNewTab: true);
+    }
+
     private static function deleteSelected(): BulkAction
     {
         return BulkAction::make('deleteSelected')

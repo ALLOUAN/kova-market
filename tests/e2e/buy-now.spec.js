@@ -3,8 +3,8 @@ import { press, serverValue, tick } from './support.js';
 
 /**
  * « Acheter maintenant » on the demo products of DemoBuyNowScenariosSeeder, as a customer goes through them: straight
- * to the order form for a plain purchase, through the cart for an offer, a promotion, sizes, a pack or a bundle; the
- * amounts then checked from the product page to the order recorded.
+ * to the order form whatever was chosen on the product page (an offer, a promotion, sizes, a pack or a bundle), with
+ * this product alone, the cart left aside; the amounts then checked from the product page to the order recorded.
  *
  * The demo catalogue has an offer on every product (« Offre famille »): put aside during these journeys, so that the
  * plain products are plain, then put back.
@@ -32,10 +32,6 @@ async function buy(page) {
     return new URL(page.url()).pathname.slice(1);
 }
 
-async function orderFromCart(page) {
-    await press(page, page.locator('.kova-summary a.kova-summary__submit'));
-    await page.waitForURL(/\/commande$/);
-}
 
 async function placeOrder(page) {
     const commune = page.locator('#commune_id');
@@ -44,7 +40,7 @@ async function placeOrder(page) {
     await page.locator('#customer_name').fill('Awa Koné');
     await page.locator('#phone').fill('07 01 02 03 04');
     await page.locator('#district').fill('Riviera 2');
-    // Payment on delivery (online payment is ticked by default).
+    // Payment on delivery (ticked by default; ticked again to be sure).
     await tick(page, '#payment-paiement_livraison');
     await tick(page, '#terms');
     await press(page, page.getByRole('button', { name: 'Valider ma commande' }));
@@ -76,32 +72,32 @@ test('livraison gratuite : directement à la commande, « Livraison gratuite » 
     expect([total, recorded]).toEqual([12000, 12000]);
 });
 
-test('produit en promotion : passe par le panier, au prix réduit', async ({ page }) => {
+test('produit en promotion : directement à la commande, au prix réduit', async ({ page }) => {
     await page.goto('/produit/demo-achat-en-promotion');
     await expect(page.locator('[data-compare]')).toBeVisible();
-    expect(await buy(page)).toBe('panier');
-    expect(await amount(page.locator('.kova-cart__total'))).toBe(8000);
+    expect(await buy(page)).toBe('commande');
+    await expect(page.locator('[data-checkout-summary]')).toHaveAttribute('data-subtotal', '8000');
 
-    await orderFromCart(page);
     const { total, recorded } = await placeOrder(page);
     expect(total).toBe(recorded);
 });
 
-test('produit à tailles : la taille choisie arrive au panier', async ({ page }) => {
+test('produit à tailles : directement à la commande, avec la taille choisie', async ({ page }) => {
     await page.goto('/produit/demo-achat-t-shirt-tailles');
     await page.locator('label', { hasText: /^\s*M\s*$/ }).first().click();
-    expect(await buy(page)).toBe('panier');
-    // The size chosen on the product page, shown in the cart's option selector (where it can still be changed).
-    await expect(page.locator('[data-cart-option]').first().locator('option:checked')).toHaveText(/^\s*M ·/);
+    expect(await buy(page)).toBe('commande');
+    // The size chosen on the product page, on the order form's line.
+    await expect(page.locator('.kova-summary__line')).toHaveCount(1);
+    await expect(page.locator('.kova-summary__meta').first()).toContainText('M');
 });
 
-test('pack : passe par le panier', async ({ page }) => {
+test('pack : directement à la commande, une seule ligne', async ({ page }) => {
     await page.goto('/produit/demo-achat-pack-duo');
-    expect(await buy(page)).toBe('panier');
-    await expect(page.locator('.kova-cart__line')).toHaveCount(1);
+    expect(await buy(page)).toBe('commande');
+    await expect(page.locator('.kova-summary__line')).toHaveCount(1);
 });
 
-test('offre de quantité : 3 articles choisis = 27 000 (réduction sur le total), du panier jusqu’à la commande enregistrée', async ({ page }) => {
+test('offre de quantité : 3 articles choisis = 27 000 (réduction sur le total), directement à la commande enregistrée', async ({ page }) => {
     await page.goto('/produit/demo-achat-offre-quantite');
     // The tiers as worked out, the discount taken once off the total: 2 → 20 000 − 2 000 = 18 000,
     // 3 → 30 000 − 3 000 = 27 000.
@@ -111,25 +107,38 @@ test('offre de quantité : 3 articles choisis = 27 000 (réduction sur le total)
     await expect(page.locator('[data-offer-saving]').nth(0)).toHaveText(/Réduction totale : −2\s000\sFCFA/);
     await page.locator('label.kova-offer__choice').nth(2).click();
 
-    expect(await buy(page)).toBe('panier');
-    expect(await amount(page.locator('.kova-cart__total'))).toBe(27000);
-
-    await orderFromCart(page);
+    expect(await buy(page)).toBe('commande');
     await expect(page.locator('[data-checkout-summary]')).toHaveAttribute('data-subtotal', '27000');
     const { total, recorded } = await placeOrder(page);
     expect(total).toBe(recorded);
     expect(recorded).toBeGreaterThanOrEqual(27000);
 });
 
-test('bundle choisi : passe par le panier, au prix du bundle', async ({ page }) => {
+test('bundle choisi : directement à la commande, au prix du bundle', async ({ page }) => {
     await page.goto('/produit/demo-achat-bundle-casque');
     await page.locator('.kbd__option--bundle').first().click();
-    expect(await buy(page)).toBe('panier');
+    expect(await buy(page)).toBe('commande');
 
     // Headset 15 000 + case 5 000 = 20 000, −20 % = 16 000.
-    await expect(page.locator('.kova-cart__tag').first()).toContainText('Bundle');
-    const lines = page.locator('.kova-cart__total');
-    expect((await amount(lines.nth(0))) + (await amount(lines.nth(1)))).toBe(16000);
+    await expect(page.locator('.kova-summary__tag').first()).toContainText('Bundle');
+    await expect(page.locator('[data-checkout-summary]')).toHaveAttribute('data-subtotal', '16000');
+});
+
+test('panier mis de côté : « Acheter maintenant » ne commande que ce produit, le panier reste intact', async ({ page }) => {
+    // A product put in the cart first (« Ajouter au panier »)…
+    await page.goto('/produit/demo-achat-livraison-gratuite');
+    await Promise.all([page.waitForResponse((response) => response.url().endsWith('/panier/articles')), press(page, page.getByRole('button', { name: 'Ajouter au panier' }))]);
+    await page.waitForLoadState('networkidle');
+
+    // …then another bought at once: the order form holds it alone.
+    await page.goto('/produit/demo-achat-produit-simple');
+    expect(await buy(page)).toBe('commande');
+    await expect(page.locator('.kova-summary__line')).toHaveCount(1);
+    await expect(page.locator('.kova-summary__name')).toHaveText(/produit simple/i);
+
+    // Back to the store without ordering: both in the cart, nothing lost.
+    await page.goto('/panier');
+    await expect(page.locator('.kova-cart__line')).toHaveCount(2);
 });
 
 test('cartes : « Acheter » mène à la commande pour un produit simple, à la fiche sinon', async ({ page }) => {
@@ -156,14 +165,24 @@ test('cartes : « Acheter » mène à la commande pour un produit simple, à la 
     }
 });
 
-test('produit à tailles : la fiche depuis sa carte, la taille choisie, puis modifiable dans le panier', async ({ page }) => {
+test('produit à tailles : la fiche depuis sa carte, la taille choisie ; ajoutée au panier, modifiable', async ({ page }) => {
     await page.goto('/categorie/demo-parcours-achat');
     await press(page, page.locator('.rbt-product-card', { hasText: 'Démo · T-shirt (tailles)' }).first().locator('.kova-card-buy, .kova-card-cart-btn--buy'));
     await page.waitForURL(/\/produit\/demo-achat-t-shirt-tailles$/);
 
-    // The size chosen on the product page, then « Acheter maintenant » → the cart.
+    // The size chosen on the product page, then « Acheter maintenant » → the order form, with it.
     await page.locator('label', { hasText: /^\s*S\s*$/ }).first().click();
-    expect(await buy(page)).toBe('panier');
+    expect(await buy(page)).toBe('commande');
+    await expect(page.locator('.kova-summary__meta').first()).toContainText('S');
+
+    // « Ajouter au panier » instead: the cart, where the size can still be changed on the line.
+    await page.goBack();
+    await page.locator('label', { hasText: /^\s*S\s*$/ }).first().click();
+    await Promise.all([page.waitForResponse((response) => response.url().endsWith('/panier/articles')), press(page, page.getByRole('button', { name: 'Ajouter au panier' }))]);
+    await page.waitForLoadState('networkidle');
+    // The express purchase left unfinished joined the cart too: the same size, one line.
+    await page.goto('/panier');
+    await expect(page.locator('.kova-cart__line')).toHaveCount(1);
 
     // The size can still be changed on the cart line: the page comes back with it.
     const select = page.locator('[data-cart-option]').first();

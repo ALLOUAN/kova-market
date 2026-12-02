@@ -13,23 +13,25 @@ use Illuminate\Database\Seeder;
 /**
  * One product per case of « Acheter maintenant » (ProductOffers::goesThroughCart), in the category « Démo : parcours
  * d’achat », to try every path by hand or in the browser tests:
- *  - straight to the order form: a plain product (no offer, no promotion, no variant), and one with free delivery;
- *  - through the cart: a product on promotion, one with sizes, a pack, one with a quantity offer, one in a bundle.
+ *  - « Acheter » on a card goes straight to the order form: a plain product (no offer, no promotion, no variant), and one
+ *    with free delivery;
+ *  - it opens the product page first, to choose: a product on promotion, one with sizes, a pack, one with a quantity
+ *    offer, one in a bundle. From the product page, « Acheter maintenant » always goes straight to the order form.
  * Run again, it updates what it made instead of adding more. Demo data: not for the live shop.
  */
 class DemoBuyNowScenariosSeeder extends Seeder
 {
     public const CATEGORY = 'demo-parcours-achat';
 
-    /** Slug => what « Acheter maintenant » should do. */
+    /** Slug => where « Acheter » on its card leads: the order form, or the product page (to choose first). */
     public const EXPECTED = [
         'demo-achat-produit-simple' => 'commande',
         'demo-achat-livraison-gratuite' => 'commande',
-        'demo-achat-en-promotion' => 'panier',
-        'demo-achat-t-shirt-tailles' => 'panier',
-        'demo-achat-pack-duo' => 'panier',
-        'demo-achat-offre-quantite' => 'panier',
-        'demo-achat-bundle-casque' => 'panier',
+        'demo-achat-en-promotion' => 'produit',
+        'demo-achat-t-shirt-tailles' => 'produit',
+        'demo-achat-pack-duo' => 'produit',
+        'demo-achat-offre-quantite' => 'produit',
+        'demo-achat-bundle-casque' => 'produit',
     ];
 
     private const IMAGE = 'assets/images/product-img/electronics/electronics-bg-trans-10-a-1.webp';
@@ -95,9 +97,9 @@ class DemoBuyNowScenariosSeeder extends Seeder
 
         $this->command?->info('Parcours d’achat : '.count(self::EXPECTED).' produits de démonstration dans « Démo : parcours d’achat ».');
 
-        // An offer on every product puts even the plain ones in the cart.
+        // An offer on every product sends even the plain ones to their page first.
         if (QuantityOffer::query()->running()->where('applies_to_all', true)->exists()) {
-            $this->command?->warn('Une offre de quantité s’applique à tous les produits : le produit simple passera aussi par le panier tant qu’elle est active.');
+            $this->command?->warn('Une offre de quantité s’applique à tous les produits : le produit simple ouvrira aussi sa page d’abord tant qu’elle est active.');
         }
     }
 

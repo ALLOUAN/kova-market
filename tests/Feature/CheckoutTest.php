@@ -98,10 +98,16 @@ class CheckoutTest extends TestCase
     {
         $this->addToCart(Product::factory()->create());
 
-        $this->placeOrder(['terms' => null, 'phone' => '0102', 'commune_id' => null, 'district' => ''])
+        // The consent box comes ticked; still required when the customer unticks it.
+        $this->get('/commande')->assertSee('name="terms" value="1" checked required', false);
+
+        $this->from('/commande')->placeOrder(['terms' => null, 'phone' => '0102', 'commune_id' => null, 'district' => ''])
             ->assertSessionHasErrors(['terms', 'phone', 'commune_id', 'district']);
 
         $this->assertSame(0, Order::count());
+
+        // Back with the errors: left unticked, as the customer chose.
+        $this->get('/commande')->assertDontSee('name="terms" value="1" checked', false);
     }
 
     public function test_nothing_is_recorded_when_a_line_can_no_longer_be_served(): void

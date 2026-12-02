@@ -130,9 +130,10 @@ class OnlinePaymentTest extends TestCase
             // The reasons to pay online, under the payment methods; a click chooses online payment.
             ->assertSeeText('Aucune monnaie à préparer pour le livreur')
             ->assertSee('data-choose="payment-cinetpay"', false)
-            // Online payment is the choice ticked by default.
-            ->assertSee('id="payment-cinetpay" name="payment_method" value="cinetpay" checked', false)
-            ->assertDontSee('value="paiement_livraison" checked', false);
+            // Payment on delivery first and ticked by default, online payment second.
+            ->assertSee('value="paiement_livraison" checked', false)
+            ->assertDontSee('value="cinetpay" checked', false)
+            ->assertSeeInOrder(['id="payment-paiement_livraison"', 'id="payment-cinetpay"'], false);
 
         config(['services.cinetpay.api_key' => null]);
 

@@ -183,37 +183,37 @@ class CartTest extends TestCase
         $this->get('/panier')->assertSeeText('Chargeur');
     }
 
-    public function test_buy_now_goes_to_the_cart_when_the_product_has_offers_to_choose_from(): void
+    public function test_buy_now_from_the_product_page_goes_straight_to_the_order_form_whatever_was_chosen(): void
     {
-        // A quantity offer ("Offre famille"): the cart, to see the tiers.
+        // A quantity offer ("Offre famille"), chosen on the product page: the order form shows it again.
         $tiered = Product::factory()->create(['stock' => 20]);
         QuantityOffer::factory()->create()->products()->attach($tiered);
-        $this->addToCart(['variant_id' => $tiered->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/panier')->assertSessionMissing('cart_status');
+        $this->addToCart(['variant_id' => $tiered->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/commande')->assertSessionMissing('cart_status');
         $this->app->forgetScopedInstances();
 
-        // In a bundle, bought alone or as the bundle: the cart.
+        // In a bundle, bought alone or as the bundle: the order form.
         [$coffee, $mug, $plain] = Product::factory()->count(3)->create(['stock' => 20])->all();
         $bundle = BundleOffer::factory()->withProducts([[$coffee, 1], [$mug, 1]])->create();
-        $this->addToCart(['variant_id' => $coffee->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/panier');
-        $this->addToCart(['bundle_offer_id' => $bundle->id, 'buy_now' => 1])->assertRedirect('/panier');
+        $this->addToCart(['variant_id' => $coffee->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/commande');
+        $this->addToCart(['bundle_offer_id' => $bundle->id, 'buy_now' => 1])->assertRedirect('/commande');
         $this->app->forgetScopedInstances();
 
         // A single price, no offer: straight to the order form.
         $this->addToCart(['variant_id' => $plain->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/commande');
 
-        // A promotion running (crossed-out price): the cart.
+        // A promotion running (crossed-out price): the order form.
         $onSale = Product::factory()->create(['price' => 8000, 'stock' => 20]);
         $onSale->defaultVariant->update(['compare_at_price' => 10000]);
-        $this->addToCart(['variant_id' => $onSale->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/panier');
+        $this->addToCart(['variant_id' => $onSale->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/commande');
 
-        // Variants (size, colour…): the cart, whichever is chosen.
+        // Variants (size, colour…): the order form, with the one chosen.
         $sized = Product::factory()->create(['stock' => 20]);
         app(StockManager::class)->createVariant($sized, ['sku' => 'TAILLE-L', 'price' => 5000], 10);
-        $this->addToCart(['variant_id' => $sized->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/panier');
+        $this->addToCart(['variant_id' => $sized->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/commande');
 
-        // A pack (several products sold as one): the cart.
+        // A pack (several products sold as one): the order form.
         $pack = Product::factory()->create(['stock' => 20, 'is_bundle' => true]);
-        $this->addToCart(['variant_id' => $pack->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/panier');
+        $this->addToCart(['variant_id' => $pack->defaultVariant->id, 'buy_now' => 1])->assertRedirect('/commande');
 
         // The cards' "Acheter": the order form for the plain product only, the product page for the others.
         $this->app->forgetScopedInstances();
@@ -285,7 +285,7 @@ class CartTest extends TestCase
         $this->get('/')->assertSee('kovaCartEmptiedModal', false);
     }
 
-    public function test_buy_now_goes_to_the_cart_and_variants_with_options_are_chosen_in_the_quick_view(): void
+    public function test_buy_now_goes_to_the_order_form_and_variants_with_options_are_chosen_in_the_quick_view(): void
     {
         $simple = Product::factory()->create();
         $withOptions = Product::factory()->create();
@@ -303,8 +303,9 @@ class CartTest extends TestCase
 
         // The card's "Acheter" sends what its form holds, as "Acheter maintenant": a single price → the order form.
         $this->addToCart(['product_id' => $simple->id, 'open' => 'sidenav', 'buy_now' => 1])->assertRedirect('/commande')->assertSessionMissing('cart_status');
-        // From the product page, "Acheter maintenant" with options → the cart, where the option can still be changed.
-        $this->addToCart(['product_id' => $withOptions->id, 'buy_now' => 1])->assertRedirect('/panier');
+        // From the product page, "Acheter maintenant" with options → the order form; left for the cart page, the product
+        // joins the cart, where the option can still be changed.
+        $this->addToCart(['product_id' => $withOptions->id, 'buy_now' => 1])->assertRedirect('/commande');
         $this->get('/panier')->assertSee('data-cart-option', false)->assertSee('OPTION-2', false);
         Cart::sole()->items()->delete();
 
@@ -339,7 +340,9 @@ class CartTest extends TestCase
     {
         $response = $this->post('/panier/articles', $data);
 
-        if ($cart = Cart::whereNull('user_id')->latest('id')->first()) {
+        // The visitor's cart, as its cookie would hold it: never the express cart of « Acheter maintenant », kept in
+        // the session.
+        if ($cart = Cart::whereNull('user_id')->where('token', '!=', (string) session(CartManager::EXPRESS))->latest('id')->first()) {
             $this->withCookie(CartManager::COOKIE, $cart->token);
         }
 

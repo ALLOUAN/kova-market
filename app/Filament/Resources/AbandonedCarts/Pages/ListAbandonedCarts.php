@@ -65,7 +65,7 @@ class ListAbandonedCarts extends ListRecords
                         ->rows(9)
                         ->required()
                         ->maxLength(1000)
-                        ->helperText('Gardez {lien} : il rouvre le panier du client en un clic.'),
+                        ->helperText('Gardez {lien} : il rouvre le panier du client en un clic. Les émojis sont retirés à l’envoi : WhatsApp sur ordinateur les affiche en « � ».'),
                     TextInput::make('delay')
                         ->label('Panier abandonné après')
                         ->integer()

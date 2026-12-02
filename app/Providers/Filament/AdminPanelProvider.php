@@ -13,10 +13,10 @@ use App\Filament\Resources\NewsletterCampaigns\NewsletterCampaignResource;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Filament\Resources\Products\ProductResource;
 use App\Filament\Support\InitialsAvatar;
+use App\Http\Controllers\Admin\AbandonedCartWhatsAppController;
 use App\Http\Middleware\EnsureTwoFactorForSensitiveRoles;
 use App\Models\Cart;
 use App\Notifications\AdminLoginCode;
-use App\Services\Cart\AbandonedCarts;
 use App\Services\Orders\SalesFigures;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\Email\EmailAuthentication;
@@ -79,14 +79,9 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path(config('admin.path'))
             // "Relancer sur WhatsApp" (Paniers abandonnés): records the reminder, then opens WhatsApp with the message.
-            ->authenticatedRoutes(fn () => Route::get('paniers-abandonnes/{cart}/whatsapp', function (Cart $cart, AbandonedCarts $carts) {
-                abort_unless(auth()->user()->can(Permission::ManageOrders->value), 403);
-                $url = $carts->whatsappUrl($cart->load('user', 'items.variant.product'));
-                abort_if($url === null, 404);
-                $carts->markReminded($cart);
-
-                return redirect()->away($url);
-            })->name('abandoned-carts.whatsapp'))
+            ->authenticatedRoutes(function (): void {
+                Route::get('paniers-abandonnes/{cart}/whatsapp', AbandonedCartWhatsAppController::class)->name('abandoned-carts.whatsapp');
+            })
             ->brandName(config('storefront.name'))
             // The logo's colours (night blue, green, gold): public/assets/admin/kova-admin.css.
             ->brandLogo(asset('assets/images/logo/kova-market.webp'))
