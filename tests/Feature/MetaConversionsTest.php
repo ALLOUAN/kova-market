@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\Role;
 use App\Events\OrderStatusChanged;
 use App\Models\Cart;
 use App\Models\Commune;
@@ -11,9 +12,11 @@ use App\Models\DeliveryZone;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\Cart\CartManager;
 use App\Services\Storefront\Analytics;
 use App\Services\Storefront\MetaConversions;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -121,6 +124,39 @@ class MetaConversionsTest extends TestCase
         // Without consent the page still has its id, the server sends nothing.
         $this->withUnencryptedCookie('kova_consent', 'denied')->get('/');
         $this->assertCount(2, $this->metaEvents('PageView'));
+    }
+
+    public function test_a_visitor_from_an_ad_gets_one_same_click_id_from_the_browser_and_the_server(): void
+    {
+        config(['app.url' => 'https://www.kova-market.com']);
+        $this->withUnencryptedCookie('kova_consent', 'granted');
+        $fbclid = 'IwZXh0bgNhZW0CMTAAAR2AbCdEf_GhIj-KlMn0123_aem_XyZ';
+
+        $response = $this->get('/produit/enceinte?fbclid='.$fbclid);
+
+        // The cookie the pixel reads (and keeps), on the site's domain, holding the click id exactly as received…
+        $cookie = collect($response->headers->getCookies())->first(fn ($cookie) => $cookie->getName() === '_fbc');
+        $this->assertNotNull($cookie);
+        $this->assertMatchesRegularExpression('/^fb\.1\.\d{13}\.'.preg_quote($fbclid, '/').'$/', $cookie->getValue());
+        $this->assertSame(['.kova-market.com', false], [$cookie->getDomain(), $cookie->isHttpOnly()]);
+
+        // …and the very value the server sent Meta.
+        $this->assertSame($cookie->getValue(), $this->metaEvents('PageView')[0]['user_data']['fbc']);
+    }
+
+    public function test_the_team_browsing_the_store_is_not_sent_to_meta(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $this->withUnencryptedCookie('kova_consent', 'granted');
+        $admin = User::factory()->staff(Role::SuperAdmin)->create(['email' => 'admin@kova.test']);
+
+        // Signed in to the back-office, looking at the store: their e-mail is never sent as a customer's.
+        $this->actingAs($admin)->get('/produit/enceinte')->assertOk();
+        $this->assertSame([], $this->metaEvents());
+
+        // A customer's pages still are, with their e-mail.
+        $this->actingAs(User::factory()->create(['email' => 'awa@kova.test']))->get('/produit/enceinte');
+        $this->assertSame([hash('sha256', 'awa@kova.test')], $this->metaEvents('PageView')[0]['user_data']['em']);
     }
 
     public function test_meta_domain_verification_tag(): void

@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cookie;
 
 /**
  * Meta Conversions API: the pixel's events also sent by the server, so that sales and carts still count when the
@@ -50,9 +51,15 @@ class MetaConversions
             return null;
         }
 
-        // Arrived from an ad but the pixel has not written its cookie yet: the click id is in the address.
-        $fbc = $request->cookie('_fbc')
-            ?: (filled($fbclid = $request->query('fbclid')) ? 'fb.1.'.now()->getTimestampMs().'.'.$fbclid : null);
+        // Arrived from an ad but the pixel has not written its cookie yet: the click id is in the address, kept exactly
+        // as received. The cookie is written here too, so that the pixel reuses this very value: the browser and the
+        // server then send Meta one same fbc for the click (two values with different times read as "modified").
+        $fbc = $request->cookie('_fbc');
+
+        if (! $fbc && is_string($fbclid = $request->query('fbclid')) && $fbclid !== '') {
+            $fbc = 'fb.1.'.now()->getTimestampMs().'.'.$fbclid;
+            Cookie::queue(Cookie::make('_fbc', $fbc, 90 * 24 * 60, '/', self::cookieDomain(), $request->isSecure(), false, false, 'Lax'));
+        }
 
         return array_filter([
             'ip' => $request->ip(),
@@ -71,7 +78,7 @@ class MetaConversions
      */
     public function send(string $event, array $params, string $eventId, Request $request): void
     {
-        if (! isset(self::EVENTS[$event]) || ! $this->enabled() || ! $context = $this->context($request)) {
+        if (! isset(self::EVENTS[$event]) || ! $this->enabled() || ! self::isAudience($request->user()) || ! $context = $this->context($request)) {
             return;
         }
 
@@ -176,7 +183,25 @@ class MetaConversions
      */
     private function person(?User $user): array
     {
-        return $user ? ['em' => $user->email, 'ph' => $user->phone, 'external_id' => 'user-'.$user->id] : [];
+        // A team member's own e-mail is never sent as a customer's.
+        return $user && $user->isCustomer() ? ['em' => $user->email, 'ph' => $user->phone, 'external_id' => 'user-'.$user->id] : [];
+    }
+
+    /**
+     * A visitor whose browsing Meta should hear of: not the team. A team member signed in to the back-office who looks
+     * at the store sent every page with their own e-mail, which Meta flags as one e-mail shared by many customers.
+     */
+    private static function isAudience(?User $user): bool
+    {
+        return $user === null || $user->isCustomer();
+    }
+
+    /** The domain Meta's pixel writes its cookies on (".kova-market.com"), so that both share one _fbc. */
+    private static function cookieDomain(): ?string
+    {
+        $host = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        return str_contains($host, '.') && ! filter_var($host, FILTER_VALIDATE_IP) ? '.'.preg_replace('/^www\./', '', $host) : null;
     }
 
     /**
